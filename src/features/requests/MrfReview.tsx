@@ -7,16 +7,20 @@ import { useFoundationRealtime } from "@/src/app-state/FoundationRealtime";
 import { Field, InlineError } from "@/src/components/ui/Primitives";
 import { mrfEditable, mrfStatusLabel, mrfUnderReview } from "@/src/domain/requests/workflow";
 import type { MrfDraft, SavedMrf } from "@/src/domain/requests/drafts";
+import type { BrowserAutofill } from "@/src/domain/requests/extraction";
+import type { DocumentsView } from "@/src/domain/requests/documents";
 import { useDocuments } from "./MrfDocuments";
 
 export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = saved.version, disabled = false,
-  extractionProposalId, onExtractionStale, onSubmitted, onPendingChange }: {
+  extractionProposalId, browserAutofill, selectedPdfName, prepareAttachment, onExtractionStale, onSubmitted, onPendingChange }: {
   saved: SavedMrf; role: string; draft?: MrfDraft; expectedVersion?: string; disabled?: boolean; onSubmitted?: () => void; onPendingChange?: (pending: boolean) => void;
   extractionProposalId?: string; onExtractionStale?: () => void;
+  browserAutofill?: BrowserAutofill | null; selectedPdfName?: string; prepareAttachment?: () => Promise<DocumentsView>;
 }) {
   const { data, error: documentError } = useDocuments(`mrfId=${encodeURIComponent(saved.id)}`);
   const live = useFoundationRealtime(), router = useRouter();
   const [reason, setReason] = useState(""), [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  const [preparingPdf, setPreparingPdf] = useState(false);
   const [uncertain, setUncertain] = useState(false), [reviewedVersion, setReviewedVersion] = useState(saved.version);
   const operation = useRef<Record<string, unknown> | null>(null), pending = useRef(false);
   useEffect(() => { onPendingChange?.(busy || uncertain); }, [busy, uncertain, onPendingChange]);
@@ -26,15 +30,22 @@ export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = 
   const reopening = role === "Procurement" && saved.procurementReady;
   const run = async (type: string, decision?: string) => {
     if (pending.current) return;
-    if (!operation.current) {
-      if (disabled || stale || type === "submitMrf" && !data?.current) return;
-      operation.current = { type, requestId: crypto.randomUUID(), mrfId: saved.id, expectedVersion,
-        ...(type === "submitMrf" ? { draft, attachmentRevision: data?.revision, ...(extractionProposalId ? { extractionProposalId } : {}) } : {}),
-        ...(type === "reviewMrf" ? { decision, submissionId: saved.submissionId } : {}), reason };
-    }
+    if (!operation.current && (disabled || stale || type === "submitMrf" && !data?.current && !prepareAttachment)) return;
     pending.current = true;
     setBusy(true); setError("");
     try {
+      if (!operation.current) {
+        let documents = data;
+        if (type === "submitMrf" && prepareAttachment) {
+          setPreparingPdf(true);
+          documents = await prepareAttachment();
+          setPreparingPdf(false);
+        }
+        operation.current = { type, requestId: crypto.randomUUID(), mrfId: saved.id, expectedVersion,
+          ...(type === "submitMrf" ? { draft, attachmentRevision: documents?.revision, ...(extractionProposalId ? { extractionProposalId } : {}),
+            ...(browserAutofill !== undefined ? { browserAutofill } : {}) } : {}),
+          ...(type === "reviewMrf" ? { decision, submissionId: saved.submissionId } : {}), reason };
+      }
       const result = await mrfWorkflowAction(operation.current);
       if (result.ok) {
         operation.current = null; setUncertain(false); setReason("");
@@ -47,10 +58,12 @@ export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = 
         setUncertain(!!result.uncertain);
         if (!result.uncertain) operation.current = null;
       }
-    } catch {
-      setUncertain(true); setError("The response was interrupted. Retry the same action before changing input.");
+    } catch (error) {
+      setUncertain(operation.current !== null);
+      setError(operation.current ? "The response was interrupted. Retry the same action before changing input."
+        : error instanceof Error ? error.message : "The supporting PDF could not be verified. Try again.");
     } finally {
-      pending.current = false; setBusy(false); live.refresh();
+      pending.current = false; setBusy(false); setPreparingPdf(false); live.refresh();
     }
   };
   const locked = busy || uncertain || disabled || stale;
@@ -60,9 +73,9 @@ export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = 
     {saved.submitted && <p>Submitted project: {saved.submitted.projectName} · {saved.submitted.projectLocation}</p>}
     {editable && <>
       <p>Submit a funded scope, complete material requirements and one verified supporting PDF. Printed names remain separate from the people submitting and reviewing.</p>
-      <p>PDF for submission: {data?.current?.name ?? "No validated supporting PDF"}</p>
-      {!!data?.uploads.length && <p role="status">Finish or cancel unfinished uploads before submitting.</p>}
-      <button type="button" className="button primary" disabled={locked || !data?.current || !!data.uploads.length} onClick={() => void run("submitMrf")}>Save and submit</button>
+      <p>PDF for submission: {selectedPdfName ?? data?.current?.name ?? "No validated supporting PDF"}</p>
+      {!!data?.uploads.length && !prepareAttachment && <p role="status">Finish or cancel unfinished uploads before submitting.</p>}
+      <button type="button" className="button primary" disabled={locked || !prepareAttachment && (!data?.current || !!data.uploads.length)} onClick={() => void run("submitMrf")}>Save and submit</button>
     </>}
     {(reviewing || reopening) && <Field label={reopening ? "Correction reason" : "Reason for return or rejection"}>
       <textarea value={reason} minLength={5} maxLength={4000} disabled={busy || uncertain} onChange={event => setReason(event.target.value)} />
@@ -75,7 +88,7 @@ export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = 
     {reopening && <button type="button" className="button secondary" disabled={locked || reason.trim().length < 5} onClick={() => void run("openCorrection")}>Open correction</button>}
     {saved.status === "approved" && <p>{saved.procurementReady ? "Current approved archive complete." : saved.correctionKind ? "Procurement is paused during correction." : "Approval recorded. Procurement waits for the approved PDF pair to finish archiving."}</p>}
     {stale && !uncertain && <div role="status"><p>The request changed. Review its current form, PDF and history before continuing.</p><button type="button" className="button secondary" onClick={() => { setReviewedVersion(saved.version); setError(""); }}>I reviewed the current request</button></div>}
-    {busy && <p role="status">Recording action…</p>}
+    {busy && <p role="status">{preparingPdf ? "Uploading and verifying the supporting PDF…" : "Recording action…"}</p>}
     <InlineError message={error || documentError} />
     {uncertain && <button type="button" className="button secondary" disabled={busy} onClick={() => void run(String(operation.current?.type))}>Retry same MRF action</button>}
     <h3>Review history</h3>

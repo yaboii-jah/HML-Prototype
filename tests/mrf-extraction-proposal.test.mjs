@@ -40,6 +40,8 @@ test('autofill fills blanks, preserves entered values and skips equivalent rows'
   assert.equal(fillMrfDraft(result.draft, proposal, proposalId, () => assert.fail('Repeated autofill should append nothing')).applied.rowIds.length, 0);
   assert.deepEqual(removeMrfProposal({ ...result.draft, financeOfficer: 'Corrected name', specialInstructions: 'Manual edit' }, result.applied),
     { ...draft, financeOfficer: 'Corrected name', specialInstructions: 'Manual edit' });
+  const correctedItems = result.draft.items.map(row => row.id === proposalId ? { ...row, quantity: '3' } : row);
+  assert.deepEqual(removeMrfProposal({ ...result.draft, items: correctedItems }, result.applied).items, correctedItems);
 });
 
 test('guarded draft saves preserve the extraction proposal identity', () => {

@@ -2,6 +2,7 @@ import { record } from "../projects/projects.ts";
 import { draftQuantity, materialFields, uuid, validDraftDate, type DraftMaterial, type MrfDraft } from "./drafts.ts";
 
 export const MAX_EXTRACTION_BYTES = 10_000_000;
+export const MRF_INTAKE_CHUNK_SIZE = 1024 * 1024;
 export const MAX_EXTRACTION_PAGES = 100;
 export const suggestionFields = ["requestDate", "requestedBy", "approvedBy", "purchaser", "financeOfficer", "specialInstructions"] as const;
 const comparisonFields = ["projectName", "sourceRef"] as const;
@@ -10,7 +11,29 @@ export type SuggestionField = typeof suggestionFields[number];
 type PrintedValue = { value: string; page: number | null };
 type SuggestedMaterial = Omit<DraftMaterial, "id"> & { page: number };
 export type MrfProposal = { details: Record<typeof proposalFields[number], PrintedValue>; rows: SuggestedMaterial[] };
-export type AppliedExtraction = { id: string; fields: Partial<Record<SuggestionField, { before: string; filled: string }>>; rowIds: string[] };
+export type AppliedExtraction = { id: string; fields: Partial<Record<SuggestionField, { before: string; filled: string }>>; rowIds: string[]; rows: DraftMaterial[] };
+export type BrowserAutofill = AppliedExtraction & { sha256: string; projectId: string };
+
+export function parseBrowserAutofill(value: unknown): BrowserAutofill | null {
+  const raw = record(value), fields = record(raw?.fields);
+  if (!raw || !uuid(raw.id) || !uuid(raw.projectId) || typeof raw.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(raw.sha256)
+    || !fields || !Array.isArray(raw.rows) || !Array.isArray(raw.rowIds) || !raw.rowIds.every(uuid)) return null;
+  const changes: AppliedExtraction["fields"] = {};
+  for (const key of suggestionFields) {
+    if (!(key in fields)) continue;
+    const change = record(fields[key]);
+    if (typeof change?.before !== "string" || typeof change.filled !== "string") return null;
+    changes[key] = { before: change.before, filled: change.filled };
+  }
+  const rows: DraftMaterial[] = [];
+  for (const value of raw.rows) {
+    const row = record(value);
+    if (!row || !uuid(row.id) || !raw.rowIds.includes(row.id) || !validDraftDate(row.neededDate)
+      || draftQuantity(row.quantity) === undefined || !materialFields.every(key => typeof row[key] === "string")) return null;
+    rows.push(row as DraftMaterial);
+  }
+  return { id: raw.id, projectId: raw.projectId, sha256: raw.sha256, fields: changes, rowIds: raw.rowIds, rows };
+}
 
 const boundedText = (value: unknown) => typeof value === "string" && value.length <= 4000 ? value.trim() : "";
 export function parseMrfProposal(value: unknown, pageCount = MAX_EXTRACTION_PAGES): MrfProposal | null {
@@ -70,7 +93,7 @@ function materialKey(row: Omit<DraftMaterial, "id">) {
 
 export function fillMrfDraft(draft: MrfDraft, proposal: MrfProposal, id: string, newId: () => string) {
   const next = { ...draft };
-  const applied: AppliedExtraction = { id, fields: {}, rowIds: [] };
+  const applied: AppliedExtraction = { id, fields: {}, rowIds: [], rows: [] };
   for (const field of suggestionFields) {
     const value = proposal.details[field].value;
     if (value && !draft[field].trim()) {
@@ -86,15 +109,21 @@ export function fillMrfDraft(draft: MrfDraft, proposal: MrfProposal, id: string,
     if (known.has(key)) continue;
     known.add(key);
     const rowId = newId();
-    next.items.push({ ...row, id: rowId });
+    const added = { ...row, id: rowId };
+    next.items.push(added);
     applied.rowIds.push(rowId);
+    applied.rows.push(added);
   }
   return { draft: next, applied };
 }
 
 export function removeMrfProposal(draft: MrfDraft, applied: AppliedExtraction): MrfDraft {
-  const added = new Set(applied.rowIds);
-  const next = { ...draft, items: draft.items.filter(row => !added.has(row.id)) };
+  const added = new Map(applied.rows.map(row => [row.id, row]));
+  const next = { ...draft, items: draft.items.filter(row => {
+    const original = added.get(row.id);
+    return !original || materialFields.some(field => row[field] !== original[field]) || row.neededDate !== original.neededDate
+      || (draftQuantity(row.quantity) ?? row.quantity) !== (draftQuantity(original.quantity) ?? original.quantity);
+  }) };
   for (const field of suggestionFields) {
     const change = applied.fields[field];
     if (change && draft[field] === change.filled) next[field] = change.before;

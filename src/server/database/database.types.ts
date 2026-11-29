@@ -594,6 +594,26 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"mrf_browser_autofill": {
+                  Row: {
+                    "applied": NonNullable<Json>,"intake_id": string,"request_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "applied": NonNullable<Json>,"intake_id": string,"request_id": string
+                  }
+                  Update: {
+                    "applied"?: NonNullable<Json>,"intake_id"?: string,"request_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mrf_browser_autofill_intake_id_fkey"
+      columns: ["intake_id"]
+isOneToOne: false
+      referencedRelation: "mrf_pdf_intakes"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"mrf_downstream_references": {
                   Row: {
                     "kind": string,"record_id": string,"request_id": string
@@ -627,6 +647,40 @@ isOneToOne: false
       referencedRelation: "request_documents"
       referencedColumns: ["id"]
     }
+                  ]
+                },"mrf_pdf_intake_chunks": {
+                  Row: {
+                    "encrypted_bytes": string,"intake_id": string,"offset_bytes": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "encrypted_bytes": string,"intake_id": string,"offset_bytes": number
+                  }
+                  Update: {
+                    "encrypted_bytes"?: string,"intake_id"?: string,"offset_bytes"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mrf_pdf_intake_chunks_intake_id_fkey"
+      columns: ["intake_id"]
+isOneToOne: false
+      referencedRelation: "mrf_pdf_intakes"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"mrf_pdf_intakes": {
+                  Row: {
+                    "access_revision": string,"cleanup_scheduled": boolean,"dispatch_after": string,"expires_at": string,"id": string,"lease": string | null,"lease_until": string | null,"name": string,"offset_bytes": number,"owner_id": string,"project_id": string,"proposal": Json | null,"reason": string | null,"request_id": string,"request_version": number,"sha256": string,"size": number,"state": string,"mrf_pdf_intake_current": boolean | null
+                  }
+                  ComputedFields: "mrf_pdf_intake_current"
+                  Insert: {
+                    "access_revision": string,"cleanup_scheduled"?: boolean,"dispatch_after"?: string,"expires_at"?: string,"id": string,"lease"?: string | null,"lease_until"?: string | null,"name": string,"offset_bytes"?: number,"owner_id": string,"project_id": string,"proposal"?: Json | null,"reason"?: string | null,"request_id": string,"request_version": number,"sha256": string,"size": number,"state"?: string
+                  }
+                  Update: {
+                    "access_revision"?: string,"cleanup_scheduled"?: boolean,"dispatch_after"?: string,"expires_at"?: string,"id"?: string,"lease"?: string | null,"lease_until"?: string | null,"name"?: string,"offset_bytes"?: number,"owner_id"?: string,"project_id"?: string,"proposal"?: Json | null,"reason"?: string | null,"request_id"?: string,"request_version"?: number,"sha256"?: string,"size"?: number,"state"?: string
+                  }
+                  Relationships: [
+
                   ]
                 },"mrf_review_events": {
                   Row: {
@@ -2287,6 +2341,9 @@ isOneToOne: true
 "can_read_project":
 { Args: { "target_project": string }; Returns: boolean
                            },
+"change_mrf_project":
+{ Args: { "actor": Json,"command": Json }; Returns: Json
+                           },
 "comparison_dispatch":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -2458,6 +2515,12 @@ isOneToOne: true
                            },
 "mrf_extraction_worker":
 { Args: { "action": string,"job_id": string,"lease_id": string,"patch": Json }; Returns: Json
+                           },
+"mrf_pdf_intake_current":
+{ Args: { "intake": Omit<Database["private"]['Tables']["mrf_pdf_intakes"]['Row'], Database["private"]['Tables']["mrf_pdf_intakes"]['ComputedFields']> }; Returns: boolean
+                           },
+"mrf_project_correctable":
+{ Args: { "target": string }; Returns: boolean
                            },
 "mrf_ready":
 { Args: { "target": string }; Returns: boolean
@@ -2796,6 +2859,9 @@ isOneToOne: true
 "quotations_read":
 { Args: { "actor": Json,"target_request": string }; Returns: Json
                            },
+"request_before_browser_pdf":
+{ Args: { "actor": Json,"command": Json }; Returns: Json
+                           },
 "request_command":
 { Args: { "actor": Json,"command": Json }; Returns: Json
                            },
@@ -2818,6 +2884,9 @@ isOneToOne: true
 { Args: { "actor": Json,"target": string }; Returns: boolean
                            },
 "request_snapshot":
+{ Args: { "target": string }; Returns: Json
+                           },
+"request_snapshot_before_browser_pdf":
 { Args: { "target": string }; Returns: Json
                            },
 "request_without_commitments_command":
@@ -3253,6 +3322,12 @@ isOneToOne: false
                            },
 "mrf_extraction_worker":
 { Args: { "action": string,"job_id": string,"lease_id": string,"patch": Json }; Returns: Json
+                           },
+"mrf_pdf_intake":
+{ Args: { "actor": Json,"command": Json }; Returns: Json
+                           },
+"mrf_pdf_intake_worker":
+{ Args: { "action": string,"lease_id"?: string,"patch"?: Json,"target": string }; Returns: Json
                            },
 "payment_command":
 { Args: { "actor": Json,"command": Json }; Returns: Json

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { useFoundationRealtime } from "@/src/app-state/FoundationRealtime";
 import { InlineError } from "@/src/components/ui/Primitives";
 import { RecordModal } from "@/src/components/ui/RecordModal";
@@ -28,6 +28,7 @@ export function useDocuments(query: string) {
       const parsed = parseDocumentsView(await responseBody(response));
       if (!parsed) throw Error("Document status could not be read. Retry shortly.");
       if (attempt === sequence.current) { setData(parsed); setError(""); }
+      return parsed;
     } catch (error) { if (attempt === sequence.current) setError(error instanceof Error ? error.message : "Document status is unavailable."); }
   }, [query, refresh]);
   useEffect(() => {
@@ -47,8 +48,13 @@ export async function sendDocumentAction(command: Record<string, unknown>) {
 }
 const sizeLabel = (size: number) => size < 1024 ? `${size} bytes` : size < 1024 * 1024 ? `${(size / 1024).toLocaleString("en-PH", { maximumFractionDigits: 1 })} KiB` : `${(size / (1024 * 1024)).toLocaleString("en-PH", { maximumFractionDigits: 2 })} MiB`;
 
-export function MrfDocuments({ mrfId, editable: permitted, archiveManager = false, onPendingFile, extraction }: {
+export type MrfSubmissionPdf = { prepare: () => Promise<DocumentsView> };
+
+export function MrfDocuments({ mrfId, editable: permitted, archiveManager = false, onPendingFile, extraction,
+  deferredUpload, submissionPdf, onFileSelected, selectedFileControls, onUploadStarted, preventImmediateUpload }: {
   mrfId: string; editable: boolean; archiveManager?: boolean; onPendingFile?: (pending: boolean) => void; extraction?: (revision: string) => ReactNode;
+  deferredUpload?: boolean; submissionPdf?: Ref<MrfSubmissionPdf>; onFileSelected?: (file: File | null) => void;
+  selectedFileControls?: ReactNode; onUploadStarted?: () => void; preventImmediateUpload?: boolean;
 }) {
   const { data, error: readError, load, refresh } = useDocuments(`mrfId=${encodeURIComponent(mrfId)}`);
   const editable = permitted && data?.editable === true;
@@ -62,27 +68,47 @@ export function MrfDocuments({ mrfId, editable: permitted, archiveManager = fals
   const command = useRef<Record<string, unknown> | null>(null), locked = useRef(false), fileInput = useRef<HTMLInputElement>(null);
   const [uncertain, setUncertain] = useState(false);
   const [selectionRevision, setSelectionRevision] = useState<string | null>(null);
-  useEffect(() => { onPendingFile?.(!!file || !!resumeId || busy || uncertain); }, [file, resumeId, busy, uncertain, onPendingFile]);
+  const supportingPdfHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const heading = supportingPdfHeading.current;
+    if (heading && window.location.hash === `#${heading.id}`) {
+      heading.focus({ preventScroll: true });
+    }
+  }, [mrfId]);
+  useEffect(() => { onPendingFile?.(!deferredUpload && (!!file || !!resumeId || uncertain) || busy); }, [deferredUpload, file, resumeId, busy, uncertain, onPendingFile]);
   const selectionStale = !!file && !!data && selectionRevision !== null && selectionRevision !== data.revision;
   const run = async (input: Record<string, unknown>) => {
     command.current ??= { ...input, operationId: crypto.randomUUID(), mrfId };
     try { const result = await sendDocumentAction(command.current); command.current = null; setUncertain(false); return result; }
     catch (error) { setUncertain(true); throw error; }
   };
-  const upload = async () => {
-    if (locked.current || !file || !data || selectionStale) return;
+  const upload = async (submitting = false): Promise<DocumentsView | undefined> => {
+    if (locked.current || !file || !data || !editable) {
+      if (submitting) throw Error("Review the current file and select the supporting PDF again.");
+      return;
+    }
     locked.current = true; setBusy(true); setError("");
     try {
       if (file.size < 5 || file.size > MAX_SUPPORTING_PDF || !/\.pdf$/i.test(file.name)) throw Error("Choose one PDF up to 50 MiB.");
       const buffer = await file.arrayBuffer();
       const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", buffer)), byte => byte.toString(16).padStart(2, "0")).join("");
-      const selected = data.uploads.find(upload => upload.id === resumeId);
+      if (submitting && data.current?.sha256 === sha256 && data.uploads.length === 0) {
+        command.current = null;
+        setUncertain(false);
+        return data;
+      }
+      if (selectionStale) throw Error("Review the current attachment before replacing it.");
+      const selected = data.uploads.find(upload => upload.id === resumeId)
+        ?? (submitting ? data.uploads.find(upload => upload.sha256 === sha256 && upload.size === file.size) : undefined);
       if (resumeId && (!selected || selected.sha256 !== sha256 || selected.size !== file.size)) throw Error("Reselect the same PDF to resume. Its contents and size must match.");
-      const result = record(await run(selected ? { type: "resumeUpload", uploadId: selected.id, size: String(file.size), sha256 }
-        : { type: "startUpload", expectedRevision: selectionRevision ?? data.revision, name: file.name, size: file.size, sha256 }));
+      const result = selected?.state === "validating" ? { uploadId: selected.id }
+        : record(await run(selected ? { type: "resumeUpload", uploadId: selected.id, size: String(file.size), sha256 }
+          : { type: "startUpload", expectedRevision: selectionRevision ?? data.revision, name: file.name, size: file.size, sha256 }));
       if (!result || typeof result.uploadId !== "string") throw Error("Upload identity unavailable. Refresh its status.");
+      onUploadStarted?.();
       const url = `/api/mrf-documents/uploads/${result.uploadId}`;
-      let status = record(await responseBody(await fetch(url, { method: "POST", signal: AbortSignal.timeout(110000) })));
+      let status = selected?.state === "validating" ? { offset: file.size, validating: true }
+        : record(await responseBody(await fetch(url, { method: "POST", signal: AbortSignal.timeout(110000) })));
       if (!status || typeof status.offset !== "number") throw Error("Upload offset unavailable. Reselect this PDF to resume.");
       let offset = status.offset;
       setProgress(offset / file.size * 100);
@@ -93,11 +119,38 @@ export function MrfDocuments({ mrfId, editable: permitted, archiveManager = fals
         offset = status.offset;
         setProgress(offset / file.size * 100);
       }
+      if (submitting) {
+        for (let attempt = 0; attempt < 30; attempt++) {
+          const current = await load();
+          if (current?.current?.id === result.uploadId && current.current.sha256 === sha256 && !current.uploads.length) {
+            command.current = null;
+            setUncertain(false);
+            setSelectionRevision(current.revision);
+            return current;
+          }
+          if (current?.uploads.some(upload => upload.id === result.uploadId && ["failed", "expired", "conflict"].includes(upload.state))) {
+            throw Error("The PDF could not be verified. Review the file status before retrying submission.");
+          }
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        }
+        throw Error("PDF verification is still running. Retry submission after it finishes.");
+      }
       setFile(null); setResumeId(""); setSelectionRevision(null);
+      onFileSelected?.(null);
       if (fileInput.current) fileInput.current.value = "";
-    } catch (error) { setError(error instanceof Error ? error.message : "The upload was interrupted. Check its status and resume."); }
+    } catch (error) {
+      if (submitting) throw error;
+      setError(error instanceof Error ? error.message : "The upload was interrupted. Check its status and resume.");
+    }
     finally { locked.current = false; setBusy(false); setProgress(null); await load(); refresh(); }
   };
+  useImperativeHandle(submissionPdf, () => ({
+    async prepare() {
+      const verified = await upload(true);
+      if (!verified) throw Error("The supporting PDF is unavailable.");
+      return verified;
+    },
+  }));
   const action = async (input: Record<string, unknown>) => {
     if (locked.current) return;
     locked.current = true; setBusy(true); setError("");
@@ -112,9 +165,9 @@ export function MrfDocuments({ mrfId, editable: permitted, archiveManager = fals
     catch (error) { setError(error instanceof Error ? error.message : "The action was interrupted."); }
     finally { locked.current = false; setBusy(false); await load(); refresh(); }
   };
-  const chooseResume = (upload: UploadView) => { setResumeId(upload.id); setFile(null); setSelectionRevision(data?.revision ?? null); setError(""); command.current = null; setUncertain(false); };
+  const chooseResume = (upload: UploadView) => { setResumeId(upload.id); setFile(null); onFileSelected?.(null); setSelectionRevision(data?.revision ?? null); setError(""); command.current = null; setUncertain(false); };
   return <section className="panel mrf-documents" aria-labelledby="supporting-pdf-heading">
-    <h2 id="supporting-pdf-heading">Supporting PDF</h2>
+    <h2 id="supporting-pdf-heading" ref={supportingPdfHeading} tabIndex={-1}>Supporting PDF</h2>
     <p className="muted">Combine the source MRF, key plan and work scope in one readable, unencrypted PDF, up to 50 MiB. Review the file contents before submission.</p>
     {!data && !readError && <p role="status">Loading document status…</p>}
     {data?.current ? <div className="document-current"><p><strong>{data.current.name}</strong> · {sizeLabel(data.current.size)}</p><p className="muted">Uploaded by {data.current.uploaderName}</p><div className="form-actions">
@@ -125,11 +178,12 @@ export function MrfDocuments({ mrfId, editable: permitted, archiveManager = fals
     {editable && data && <>
       {!data.folder && <p role="status">An Administrator or Project Manager must set up this project’s document folder before uploading.</p>}
       <fieldset disabled={busy || !data.folder || uncertain}>
-        <label className="field"><span>{resumeId ? "Reselect the same PDF to resume" : data.current ? "Choose replacement PDF" : "Choose supporting PDF"}</span><input key={resumeId} ref={fileInput} type="file" accept="application/pdf,.pdf" onChange={event => { setFile(event.target.files?.[0] ?? null); setSelectionRevision(data.revision); command.current = null; }} /></label>
+        <label className="field"><span>{resumeId ? "Reselect the same PDF to resume" : data.current ? "Choose replacement PDF" : "Choose supporting PDF"}</span><input key={resumeId} ref={fileInput} type="file" accept="application/pdf,.pdf" onChange={event => { const selected = event.target.files?.[0] ?? null; setFile(selected); onFileSelected?.(selected); setSelectionRevision(data.revision); command.current = null; }} /></label>
         {file && <p>{file.name} · {sizeLabel(file.size)}</p>}
       </fieldset>
-      {file && <div role="status"><p>Upload or clear this selected PDF before submitting the MRF.</p><button type="button" className="button secondary" disabled={busy || uncertain} onClick={() => { setFile(null); setResumeId(""); setSelectionRevision(null); if (fileInput.current) fileInput.current.value = ""; }}>Clear selected PDF</button></div>}
-      <div className="form-actions"><button type="button" className="button primary" disabled={busy || uncertain || selectionStale || !file || !data.folder} onClick={() => void upload()}>{busy ? "Uploading…" : resumeId ? "Resume upload" : data.current ? "Upload replacement" : "Upload PDF"}</button>{resumeId && <button type="button" className="button secondary" disabled={busy || uncertain} onClick={() => { setResumeId(""); setFile(null); setSelectionRevision(null); }}>Choose a new upload</button>}</div>
+      {file && <div role="status"><p>{deferredUpload ? "The selected PDF will be attached when you submit." : "Upload or clear this selected PDF before submitting the MRF."}</p><button type="button" className="button secondary" disabled={busy || uncertain} onClick={() => { setFile(null); onFileSelected?.(null); setResumeId(""); setSelectionRevision(null); if (fileInput.current) fileInput.current.value = ""; }}>Clear selected PDF</button></div>}
+      {deferredUpload && selectedFileControls}
+      {!preventImmediateUpload && <div className="form-actions"><button type="button" className={`button ${deferredUpload ? "secondary" : "primary"}`} disabled={busy || uncertain || selectionStale || !file || !data.folder} onClick={() => void upload()}>{busy ? "Uploading…" : resumeId ? "Resume upload" : data.current ? "Upload replacement" : "Upload PDF"}</button>{resumeId && <button type="button" className="button secondary" disabled={busy || uncertain} onClick={() => { setResumeId(""); setFile(null); onFileSelected?.(null); setSelectionRevision(null); }}>Choose a new upload</button>}</div>}
       {selectionStale && !busy && <div role="status"><p>The shared attachment changed after you selected this PDF. Review the current file above before replacing it.</p><button type="button" className="button secondary" disabled={uncertain} onClick={() => { setSelectionRevision(data.revision); command.current = null; }}>I reviewed the current attachment; keep my selected PDF</button></div>}
       {progress !== null && <label className="field"><span>PDF uploaded: {Math.floor(progress)}%</span><progress max={100} value={progress} /></label>}
       <p className="muted">File actions save separately. Unsaved Details and Materials stay in your open editor. A replacement becomes current after verification.</p>

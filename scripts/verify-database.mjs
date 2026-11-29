@@ -350,6 +350,7 @@ try {
   await checkProjectRaces({ sql, database, environment });
   checks.push('project-races');
   await checkRequestRaces({ sql, database, environment });
+  await sql(`begin; ${await readFile('scripts/helpers/mrf-draft-pdf-check.sql', 'utf8')} rollback;`);
   checks.push('request-races');
   await checkDocumentRaces({ sql, database, environment });
   checks.push('document-races');

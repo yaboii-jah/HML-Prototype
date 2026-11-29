@@ -23,6 +23,7 @@ export async function runDraftCommand(input: unknown): Promise<DraftResult> {
     if (actor?.activeRole !== "Site Personnel") return { ok: false, message: "Use an assigned Site Personnel account to save drafts." };
     const command = parseDraftCommand(input);
     if (!command) return { ok: false, message: "Check the project, dates and supplied quantities. Blank draft fields are allowed." };
+    if (JSON.stringify(command).length > 800000) return { ok: false, message: "This request is too large." };
     const result = record(await serviceRpc("request_command", { actor, command }));
     const saved = parseSavedMrf(result?.record);
     if (!result || !saved || typeof result.changed !== "boolean") throw Error("Invalid save response");
@@ -30,6 +31,7 @@ export async function runDraftCommand(input: unknown): Promise<DraftResult> {
   } catch (error) {
     if (error instanceof ServiceCommandError) {
       if (error.code === "P4301") return { ok: false, conflict: true, message: "This MRF is now locked by submission or approval. Your input is preserved; review the current workflow state." };
+      if (error.code === "P4381") return { ok: false, conflict: true, message: "This project cannot change after a PDF upload or submission has started." };
       if (error.code === "P4350") return { ok: false, extractionStale: true, message: "The draft, PDF or autofill changed. Undo autofill before continuing." };
       if (error.code === "40001") return { ok: false, conflict: true, message: "This MRF changed. Your input is preserved. Review the latest saved changes before saving." };
       if (error.code === "42501") return { ok: false, message: "Your project access changed. Refresh and sign in again." };

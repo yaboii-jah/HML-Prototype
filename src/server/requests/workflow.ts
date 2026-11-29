@@ -4,6 +4,7 @@ import { dispatchDocumentJobs } from "@/src/server/documents/dispatch";
 import { serviceRpc, ServiceCommandError } from "@/src/server/auth/service-rpc";
 import { record } from "@/src/domain/projects/projects";
 import { parseMrfDraft, parseSavedMrf, uuid, type DraftResult } from "@/src/domain/requests/drafts";
+import { parseBrowserAutofill } from "@/src/domain/requests/extraction";
 
 export async function runMrfWorkflow(input: unknown): Promise<DraftResult> {
   try {
@@ -11,6 +12,10 @@ export async function runMrfWorkflow(input: unknown): Promise<DraftResult> {
     if (command?.reason !== undefined && (typeof command.reason !== "string" || command.reason.length > 4000)) return { ok: false, message: "Enter a reason up to 4,000 characters." };
     if (!command || !uuid(command.requestId) || !uuid(command.mrfId) || typeof command.expectedVersion !== "string" || !/^[1-9]\d{0,18}$/.test(command.expectedVersion)) return { ok: false, message: "Open the current MRF before continuing." };
     if (command.extractionProposalId !== undefined && (command.type !== "submitMrf" || !uuid(command.extractionProposalId))) {
+      return { ok: false, message: "Check the current PDF autofill before submitting." };
+    }
+    if (command.browserAutofill !== undefined && (command.type !== "submitMrf"
+      || command.browserAutofill !== null && (!parseBrowserAutofill(command.browserAutofill) || command.extractionProposalId !== undefined))) {
       return { ok: false, message: "Check the current PDF autofill before submitting." };
     }
     if (command.type === "submitMrf") {

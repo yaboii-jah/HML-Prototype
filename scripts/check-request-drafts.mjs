@@ -23,9 +23,11 @@ export async function checkRequestDrafts({ browser, second, client, login, logou
   await browser.wait("return !!document.querySelector('select[name=projectId]')");
   await browser.run(`const el=document.querySelector('select[name=projectId]');el.value='${project}';el.dispatchEvent(new Event('change',{bubbles:true}));`);
   await browser.click('.request-wizard-actions .primary');
-  await browser.wait(`return document.querySelector('h1')?.textContent==='${code}-MRF-0001'`);
-  const id = await browser.run("return location.pathname.split('/').at(-1)");
-  await browser.navigate(`/requests/${id}/edit`);
+  await browser.wait(`return location.pathname.endsWith('/edit') && location.hash==='#supporting-pdf-heading' && document.activeElement?.id==='supporting-pdf-heading' && document.querySelector('h1')?.textContent==='Edit ${code}-MRF-0001'`);
+  const id = await browser.run("return location.pathname.split('/').at(-2)");
+  const intakeRequest = `credentials=>fetch('/api/mrf-browser-pdf',{method:'POST',credentials,headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'available',mrfId:'${id}'})})`;
+  assert.equal(await browser.run(`return (await (await (${intakeRequest})('same-origin')).json()).available`), true);
+  assert.equal(await browser.run(`return (await (${intakeRequest})('omit')).status`), 401);
   // Navigation can finish before React attaches the tab handlers. Selecting the
   // same tab is harmless; wait for its working controls before the first write.
   await browser.wait("const tab=[...document.querySelectorAll('.request-steps button')].find(el=>el.textContent.includes('Materials'));tab?.click();return [...document.querySelectorAll('button')].some(el=>el.textContent==='Add material');");
@@ -39,8 +41,11 @@ export async function checkRequestDrafts({ browser, second, client, login, logou
   assert.match(await browser.run('return document.body.innerText'), /Cement/);
   await login(second, staff[1]);
   await second.navigate(`/requests/${id}/edit`);
+  const editorReady = "return !!document.querySelector('.mrf-documents input[type=file]') && !!document.querySelector('.request-wizard-actions .primary:not(:disabled)')";
+  await second.wait(editorReady);
   await second.fill('input[name=sourceRef]', 'My preserved input');
   await browser.navigate(`/requests/${id}/edit`);
+  await browser.wait(editorReady);
   await browser.fill('input[name=sourceRef]', 'Other saved input');
   await browser.click('.request-wizard-actions .primary');
   await browser.wait(`return location.pathname==='/requests/${id}'&&document.querySelector('h1')?.textContent==='${code}-MRF-0001'`);
