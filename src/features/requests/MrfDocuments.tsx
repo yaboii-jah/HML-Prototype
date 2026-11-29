@@ -51,10 +51,10 @@ const sizeLabel = (size: number) => size < 1024 ? `${size} bytes` : size < 1024 
 export type MrfSubmissionPdf = { prepare: () => Promise<DocumentsView> };
 
 export function MrfDocuments({ mrfId, editable: permitted, archiveManager = false, onPendingFile, extraction,
-  deferredUpload, submissionPdf, onFileSelected, selectedFileControls, onUploadStarted }: {
+  deferredUpload, submissionPdf, onFileSelected, selectedFileControls, onUploadStarted, preventImmediateUpload }: {
   mrfId: string; editable: boolean; archiveManager?: boolean; onPendingFile?: (pending: boolean) => void; extraction?: (revision: string) => ReactNode;
   deferredUpload?: boolean; submissionPdf?: Ref<MrfSubmissionPdf>; onFileSelected?: (file: File | null) => void;
-  selectedFileControls?: ReactNode; onUploadStarted?: () => void;
+  selectedFileControls?: ReactNode; onUploadStarted?: () => void; preventImmediateUpload?: boolean;
 }) {
   const { data, error: readError, load, refresh } = useDocuments(`mrfId=${encodeURIComponent(mrfId)}`);
   const editable = permitted && data?.editable === true;
@@ -136,6 +136,7 @@ export function MrfDocuments({ mrfId, editable: permitted, archiveManager = fals
         throw Error("PDF verification is still running. Retry submission after it finishes.");
       }
       setFile(null); setResumeId(""); setSelectionRevision(null);
+      onFileSelected?.(null);
       if (fileInput.current) fileInput.current.value = "";
     } catch (error) {
       if (submitting) throw error;
@@ -181,7 +182,8 @@ export function MrfDocuments({ mrfId, editable: permitted, archiveManager = fals
         {file && <p>{file.name} · {sizeLabel(file.size)}</p>}
       </fieldset>
       {file && <div role="status"><p>{deferredUpload ? "The selected PDF will be attached when you submit." : "Upload or clear this selected PDF before submitting the MRF."}</p><button type="button" className="button secondary" disabled={busy || uncertain} onClick={() => { setFile(null); onFileSelected?.(null); setResumeId(""); setSelectionRevision(null); if (fileInput.current) fileInput.current.value = ""; }}>Clear selected PDF</button></div>}
-      {deferredUpload ? selectedFileControls : <div className="form-actions"><button type="button" className="button primary" disabled={busy || uncertain || selectionStale || !file || !data.folder} onClick={() => void upload()}>{busy ? "Uploading…" : resumeId ? "Resume upload" : data.current ? "Upload replacement" : "Upload PDF"}</button>{resumeId && <button type="button" className="button secondary" disabled={busy || uncertain} onClick={() => { setResumeId(""); setFile(null); setSelectionRevision(null); }}>Choose a new upload</button>}</div>}
+      {deferredUpload && selectedFileControls}
+      {!preventImmediateUpload && <div className="form-actions"><button type="button" className={`button ${deferredUpload ? "secondary" : "primary"}`} disabled={busy || uncertain || selectionStale || !file || !data.folder} onClick={() => void upload()}>{busy ? "Uploading…" : resumeId ? "Resume upload" : data.current ? "Upload replacement" : "Upload PDF"}</button>{resumeId && <button type="button" className="button secondary" disabled={busy || uncertain} onClick={() => { setResumeId(""); setFile(null); onFileSelected?.(null); setSelectionRevision(null); }}>Choose a new upload</button>}</div>}
       {selectionStale && !busy && <div role="status"><p>The shared attachment changed after you selected this PDF. Review the current file above before replacing it.</p><button type="button" className="button secondary" disabled={uncertain} onClick={() => { setSelectionRevision(data.revision); command.current = null; }}>I reviewed the current attachment; keep my selected PDF</button></div>}
       {progress !== null && <label className="field"><span>PDF uploaded: {Math.floor(progress)}%</span><progress max={100} value={progress} /></label>}
       <p className="muted">File actions save separately. Unsaved Details and Materials stay in your open editor. A replacement becomes current after verification.</p>

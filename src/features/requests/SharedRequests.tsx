@@ -266,6 +266,7 @@ function DraftEditor({ latest: serverRecord, data }: { latest?: SavedMrf; data: 
       onPendingChange={setWorkflowLocked} onSubmitted={() => { dirtyRef.current = false; router.push(`/requests/${latest.id}`); router.refresh(); }} />}
     {latest ? <MrfDocuments key={latest.projectId} mrfId={latest.id} editable={editable && !projectChanged && !workflowLocked} onPendingFile={setFilePending}
       deferredUpload={deferredUpload} submissionPdf={submissionPdf}
+      preventImmediateUpload={browserPending || !!proof}
       onUploadStarted={() => setOfficialUploadStarted(true)}
       onFileSelected={file => { setBrowserFile(file); setFingerprintError(""); }}
       selectedFileControls={<>
