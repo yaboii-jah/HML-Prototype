@@ -253,7 +253,7 @@ function DraftEditor({ latest: serverRecord, data }: { latest?: SavedMrf; data: 
       {!project?.code && <p role="status">Choose an assigned project with a configured document code before saving.</p>}
       <div className="form-actions request-wizard-actions"><div><Link className="button secondary" href={latest ? `/requests/${latest.id}` : "/requests"}>Cancel</Link><button className="button primary" disabled={!formEditable || busy || workflowLocked || checkingExtraction || browserPending || !project?.code || (!uncertain && (stale || conflict || extractionStale || projectChanged && (!projectCorrectable || filePending)))}>{busy ? "Saving…" : uncertain ? "Retry same save" : projectChanged ? "Save project change" : "Save draft"}</button></div><div>{step > 0 && <button type="button" className="button secondary" onClick={() => changeStep(step - 1)}>Back</button>}{step < 2 && <button type="button" className="button secondary" onClick={() => changeStep(step + 1)}>Next</button>}</div></div>
     </form>
-    {latest && <MrfReview key={latest.projectId} saved={latest} role={data.role} draft={draft} expectedVersion={expected}
+    {latest && <MrfReview key={`review-${latest.projectId}`} saved={latest} role={data.role} draft={draft} expectedVersion={expected}
       extractionProposalId={appliedExtraction?.id} onExtractionStale={() => setExtractionStale(true)}
       browserAutofill={browserProof} selectedPdfName={deferredUpload ? browserFile?.name : undefined}
       prepareAttachment={deferredUpload && browserFile && selectedHash ? async () => {
@@ -264,7 +264,7 @@ function DraftEditor({ latest: serverRecord, data }: { latest?: SavedMrf; data: 
         || projectChanged || browserPending || browserStale || !!proof && !selectedHash || deferredUpload && !!browserFile && !selectedHash
         || !!appliedExtraction && deferredUpload && !!browserFile}
       onPendingChange={setWorkflowLocked} onSubmitted={() => { dirtyRef.current = false; router.push(`/requests/${latest.id}`); router.refresh(); }} />}
-    {latest ? <MrfDocuments key={latest.projectId} mrfId={latest.id} editable={editable && !projectChanged && !workflowLocked} onPendingFile={setFilePending}
+    {latest ? <MrfDocuments key={`documents-${latest.projectId}`} mrfId={latest.id} editable={editable && !projectChanged && !workflowLocked} onPendingFile={setFilePending}
       deferredUpload={deferredUpload} submissionPdf={submissionPdf}
       preventImmediateUpload={browserPending || !!proof}
       onUploadStarted={() => setOfficialUploadStarted(true)}
