@@ -41,8 +41,11 @@ export async function checkRequestDrafts({ browser, second, client, login, logou
   assert.match(await browser.run('return document.body.innerText'), /Cement/);
   await login(second, staff[1]);
   await second.navigate(`/requests/${id}/edit`);
+  const editorReady = "return !!document.querySelector('.mrf-documents input[type=file]') && !!document.querySelector('.request-wizard-actions .primary:not(:disabled)')";
+  await second.wait(editorReady);
   await second.fill('input[name=sourceRef]', 'My preserved input');
   await browser.navigate(`/requests/${id}/edit`);
+  await browser.wait(editorReady);
   await browser.fill('input[name=sourceRef]', 'Other saved input');
   await browser.click('.request-wizard-actions .primary');
   await browser.wait(`return location.pathname==='/requests/${id}'&&document.querySelector('h1')?.textContent==='${code}-MRF-0001'`);
