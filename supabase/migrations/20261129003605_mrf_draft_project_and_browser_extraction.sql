@@ -25,7 +25,7 @@ begin
         where p.id=new.project_id and new.sequence=c.last_value
           and new.ref=p.document_code||'-MRF-'||lpad(new.sequence::text,greatest(4,length(new.sequence::text)),'0')
       ) then
-      raise exception 'MRF project is locked' using errcode='P4381';
+      raise exception 'MRF ownership and numbering are immutable' using errcode='23514';
     end if;
   end if;
   new.version:=old.version+1;
