@@ -117,9 +117,9 @@ async function checkCapture({
   );
   await click(browser, "Save draft and link MRF");
   await browser.wait(
-    `return location.pathname.startsWith('/requests/${mrf}/quotes/')&&!!document.querySelector('input[name=ref]')`,
+    "return !!document.querySelector('[data-active-quotation-id] input[name=ref]')",
   );
-  const quote = await browser.run("return location.pathname.split('/').at(-1)");
+  const quote = await browser.run("return document.querySelector('[data-active-quotation-id]').dataset.activeQuotationId");
   const path = `/requests/${mrf}/quotes/${quote}`;
   await browser.navigate(`/requests/${mrf}/quotes`);
   await click(browser, "Create quotation draft");
@@ -134,10 +134,10 @@ async function checkCapture({
   await browser.fill('dialog input[name=supplierName]', typedName);
   await click(browser, "Save draft and link MRF");
   await browser.wait(
-    `return location.pathname.startsWith('/requests/${mrf}/quotes/')&&!!document.querySelector('input[name=ref]')`,
+    "return !!document.querySelector('[data-active-quotation-id] input[name=ref]')",
   );
   assert.ok(await browser.run("return document.body.innerText.includes('Supplier details are saved with this quotation.')"));
-  const manual = await browser.run("return location.pathname.split('/').at(-1)");
+  const manual = await browser.run("return document.querySelector('[data-active-quotation-id]').dataset.activeQuotationId");
   assert.equal((await sql(`select supplier_id is null from private.quotation_drafts where id='${manual}';`)).output.trim(), "t");
   await browser.navigate(path);
   await login(second, accounts[1]);
@@ -486,7 +486,7 @@ async function checkIntake({ browser, drive, client, buyer, sql, mrf, click, sav
       await click(browser, 'Retry linking the draft');
     }
     await browser.wait("return !document.querySelector('dialog[open]') && !!document.querySelector('.quotation-originals')");
-    const quote = await browser.run("return location.pathname.split('/').at(-1)");
+    const quote = await browser.run("return document.querySelector('[data-active-quotation-id]').dataset.activeQuotationId");
     assert.equal(Number(await linked()), prior + 1);
     const draft = async () => JSON.parse(await read(`select private.quotation_view('${quote}');`));
     let row = await draft();
@@ -513,6 +513,29 @@ async function checkIntake({ browser, drive, client, buyer, sql, mrf, click, sav
     await writeFile(`.verification/quotation-intake-${width}.png`, Buffer.from(shot.data, 'base64'));
   }
   await browser.call('Emulation.clearDeviceMetricsOverride');
+  const command = async (type, fields) => {
+    const result = await client.rpc('quotation_intake_command', {
+      actor: buyer, command: { type, mrfId: mrf, ...fields },
+    });
+    assert.equal(result.error, null, result.error?.message);
+    return result.data;
+  };
+  const files = [{ name: 'batch.pdf', mime: 'application/pdf', size: bytes.length, sha256: 'a'.repeat(64) }];
+  const first = randomUUID(), second = randomUUID();
+  const begin = operationId => command('begin', { batch: true, operationId, folderId: 'batch-test-folder', files });
+  try {
+    assert.equal((await begin(first)).id, first);
+    const group = await begin(second);
+    assert.equal(group.id, second);
+    assert.deepEqual((await begin(second)).files, group.files, 'Retry retains the same group originals');
+    assert.deepEqual(new Set((await command('list')).ids), new Set([first, second]));
+    await command('cancel', { intakeId: first });
+    assert.equal((await command('status', { intakeId: second })).state, 'open');
+    assert.deepEqual((await command('list')).ids, [second]);
+  } finally {
+    await command('cancel', { intakeId: first });
+    await command('cancel', { intakeId: second });
+  }
 }
 
 async function checkAutofill({ browser, second, drive, sql, base, path, original, quote, click, save, cookie, supplierName }) {

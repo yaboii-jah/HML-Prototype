@@ -37,6 +37,7 @@ export async function quotationIntakeCommand(value: unknown, actor: Awaited<Retu
     command.operationId = raw.operationId;
     command.files = raw.files.map(({ name, mime, size, sha256 }) => ({ name, mime, size, sha256 }));
     command.folderId = folderId;
+    command.batch = raw.batch === true;
   }
   const response = record(await serviceRpc("quotation_intake_command", { actor, command }));
   const status = parseIntakeStatus(response);
@@ -49,6 +50,15 @@ export async function quotationIntakeCommand(value: unknown, actor: Awaited<Retu
   }
   if (status.id && response.dispatch === true) await start(quotationIntakeExtractionWorkflow, [status.id]).catch(() => {});
   return status.state === "idle" && !quotationExtractionEnabled() ? { state: "disabled" } : status;
+}
+
+export async function listQuotationIntakes(mrfId: string | null, actor: Awaited<ReturnType<typeof documentActor>>) {
+  if (actor.activeRole !== "Procurement") throw new DocumentHttpError(403, "Procurement access is required.");
+  if (!quoteUuid(mrfId)) throw new DocumentHttpError(400, "Choose the current material request.");
+  const result = record(await serviceRpc("quotation_intake_command", { actor, command: { type: "list", mrfId } }));
+  if (!Array.isArray(result?.ids) || !result.ids.every(quoteUuid)) throw Error("Invalid quotation upload list");
+  const statuses = await Promise.all(result.ids.map(intakeId => quotationIntakeCommand({ type: "status", mrfId, intakeId }, actor)));
+  return { enabled: !!process.env.QUOTATION_INTAKE_DRIVE_FOLDER_ID && quotationExtractionEnabled(), groups: statuses.filter(status => "id" in status && status.id) };
 }
 
 export async function transferIntakeOriginal(fileId: string, bytes?: Uint8Array, offset?: number) {

@@ -33,7 +33,8 @@ import { QuotationExtraction, QuotationExtractionNotes } from "./QuotationExtrac
 import { QuotationIntake, quotationIntakeAction } from "./QuotationIntake";
 import { quotedSupplierFields, type QuotationIntakeStatus, type QuotedSupplier } from "@/src/domain/quotations/intake";
 import { fillQuotation, undoQuotationFill, type QuoteExtractionProposal } from "@/src/domain/quotations/extraction";
-import { QuotationFinancialReview } from "./QuotationFinancialReview";
+import { QuotationFinancialReview, quotationReviewIssues } from "./QuotationFinancialReview";
+import { QuotationBatchIntake } from "./QuotationBatchIntake";
 import { useQuoteOperation } from "./use-quotation-operation";
 
 const subscribe = () => () => {};
@@ -230,14 +231,18 @@ function HistoryDetails({
 function NewQuotation({
   view,
   close,
+  initialIntake,
+  onCreated,
 }: {
   view: QuotationsView;
   close: () => void;
+  initialIntake?: QuotationIntakeStatus;
+  onCreated?: (quoteId: string, intakeId?: string) => void;
 }) {
-  const [supplierId, setSupplierId] = useState("");
-  const [typedDetails, setTypedDetails] = useState(emptyQuoteBody);
+  const [supplierId, setSupplierId] = useState(initialIntake ? quoteOnly : "");
+  const [typedDetails, setTypedDetails] = useState(() => ({ ...emptyQuoteBody(), ...initialIntake?.supplier }));
   const [useTypedDetails, setUseTypedDetails] = useState(false);
-  const [intake, setIntake] = useState<QuotationIntakeStatus | null>(null);
+  const [intake, setIntake] = useState<QuotationIntakeStatus | null>(initialIntake ?? null);
   const [intakeBusy, setIntakeBusy] = useState(false);
   const [intakeError, setIntakeError] = useState("");
   const [existingQuote, setExistingQuote] = useState<string | null>(null);
@@ -266,7 +271,7 @@ function NewQuotation({
   };
   const dismiss = async () => {
     if (locked) return;
-    if (intakeId && view.request) {
+    if (!initialIntake && intakeId && view.request) {
       setIntakeBusy(true);
       try { await quotationIntakeAction(view.request.id, { type: "cancel", intakeId }); }
       catch (error) {
@@ -321,7 +326,8 @@ function NewQuotation({
         try { sessionStorage.setItem(intakeFillKey(result.quoteId), submitted.command.intakeId); } catch { /* Recovery stays available in the editor. */ }
       }
       close();
-      router.push(`/requests/${view.request.id}/quotes/${result.quoteId}`);
+      if (onCreated) onCreated(result.quoteId, intakeId);
+      else router.push(`/requests/${view.request.id}/quotes/${result.quoteId}`);
     }
   };
   return (
@@ -372,7 +378,8 @@ function NewQuotation({
             ))}
           </select>
         </Field>
-        {(manual || intakeId) && view.request?.procurementReady && (
+        {initialIntake && <p>Originals: {initialIntake.files.map(file => file.name).join(", ")}</p>}
+        {!initialIntake && (manual || intakeId) && view.request?.procurementReady && (
           <QuotationIntake mrfId={view.request.id} status={intake} disabled={operation.busy || !!pendingIntakeSave}
             onStatus={setIntake} onBusy={setIntakeBusy} onFill={fillSupplier} />
         )}
@@ -1154,13 +1161,58 @@ export function QuotationDraftWorkspace({
   const data = view?.kind === "quotations" ? view.data : initial;
   const [create, setCreate] = useState(false),
     [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<string>();
+  const [intake, setIntake] = useState<QuotationIntakeStatus>();
+  const [savedIntakeIds, setSavedIntakeIds] = useState<string[]>([]);
   const [sourceDirty, setSourceDirty] = useState(false);
+  const [financialDirty, setFinancialDirty] = useState(false);
+  const [finalizeOpen, setFinalizeOpen] = useState(false);
+  const [finalizeResults, setFinalizeResults] = useState<string[]>([]);
+  const [chosenDrafts, setChosenDrafts] = useState<QuotationsView["quotes"]>([]);
+  const finalizing = useRef(false);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const finalizeOperation = useQuoteOperation();
   const hydrated = useSyncExternalStore(
     subscribe,
     () => true,
     () => false,
   );
-  const quote = quoteId ? data.quotes.find((q) => q.id === quoteId) : undefined;
+  const activeQuoteId = quoteId ?? selected;
+  const quote = data.quotes.find(q => q.id === activeQuoteId);
+  const procurement = data.role === "Procurement";
+  const editable = procurement && !!data.request?.procurementReady;
+  const dirty = sourceDirty || financialDirty;
+  const select = (id: string) => {
+    if (selected !== id && dirty && !window.confirm("Discard unsaved changes to this quotation?")) return;
+    if (selected !== id) {
+      setSourceDirty(false);
+      setFinancialDirty(false);
+    }
+    setSelected(id);
+  };
+  const drafts = finalizeOpen || (editable && !quoteId) ? data.quotes.filter(q => q.state === "draft") : [];
+  const readyDrafts = drafts.filter(q => q.financial && q.family && !quotationReviewIssues(q).length && !(dirty && q.id === selected));
+  const finalizeReady = async () => {
+    if (finalizing.current || !editable) return;
+    finalizing.current = true;
+    setBatchBusy(true);
+    setFinalizeResults([]);
+    try {
+      for (const q of chosenDrafts) {
+        if (!q.financial || !q.family) continue;
+        const result = await finalizeOperation.run({
+          type: "finalize", quoteId: q.id, expectedVersion: q.version,
+          expectedFiles: q.fileVersion, expectedFinancial: q.financial.version, expectedFamily: q.family.version,
+        });
+        const name = q.body.supplierName || q.body.ref || "Quotation";
+        setFinalizeResults(list => [...list, `${name}: ${result?.ok ? "Finalized. Archive started." : result?.message ?? "Outcome uncertain. Refresh to check the saved revision."}`]);
+      }
+    } finally {
+      finalizing.current = false;
+      setBatchBusy(false);
+      setFinalizeOpen(false);
+    }
+  };
   const rows = data.quotes.filter((q) =>
     `${q.body.supplierName} ${q.body.ref} ${q.state}`
       .toLowerCase()
@@ -1202,26 +1254,15 @@ export function QuotationDraftWorkspace({
           readable; changes are paused.
         </p>
       )}
-      {quoteId ? (
-        quote ? (
-          <>
-            <SourceEditor
-              key={quote.id}
-              quote={quote}
-              view={data}
-              onDirtyChange={setSourceDirty}
-            />
-            <QuotationFinancialReview
-              key={`financial-${quote.id}`}
-              quote={quote}
-              view={data}
-              sourceDirty={sourceDirty}
-            />
-          </>
-        ) : (
-          <p>Quotation unavailable.</p>
-        )
-      ) : (
+      {!quoteId && procurement && data.request && <QuotationBatchIntake key={data.request.id} mrfId={data.request.id}
+        editable={editable} savedIds={savedIntakeIds} review={value => { setIntake(value); setCreate(true); }} />}
+      {!quoteId && editable && drafts.length > 0 && <div className="button-row">
+        <button type="button" className="button secondary" disabled={!readyDrafts.length || batchBusy}
+          onClick={() => { setChosenDrafts(readyDrafts); setFinalizeOpen(true); }}>Finalize ready quotations</button>
+        <span>{readyDrafts.length} ready · {drafts.length - readyDrafts.length} need review</span>
+      </div>}
+      {finalizeResults.length > 0 && <ul aria-live="polite">{finalizeResults.map((result, index) => <li key={index}>{result}</li>)}</ul>}
+      {!quoteId && (
         <Register
           rows={rows}
           unit="quotations"
@@ -1260,7 +1301,12 @@ export function QuotationDraftWorkspace({
                 {q.groups.length ? " · changes pending" : ""}
               </td>
               <td>
-                <Link href={`/requests/${q.mrfId}/quotes/${q.id}`}>
+                <Link href={`/requests/${q.mrfId}/quotes/${q.id}`} aria-current={selected === q.id ? "true" : undefined}
+                  onClick={procurement ? event => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    select(q.id);
+                  } : undefined}>
                   Open quotation
                 </Link>
               </td>
@@ -1268,6 +1314,13 @@ export function QuotationDraftWorkspace({
           )}
         />
       )}
+      {quote ? (
+        <section aria-label={`Review ${quote.body.supplierName || "quotation"}`} data-active-quotation-id={quote.id} key={quote.id}>
+          {!quoteId && <h2>{quote.body.supplierName || "Quotation review"}</h2>}
+          <SourceEditor quote={quote} view={data} onDirtyChange={setSourceDirty} />
+          <QuotationFinancialReview quote={quote} view={data} sourceDirty={sourceDirty} onDirtyChange={setFinancialDirty} />
+        </section>
+      ) : activeQuoteId && <p role="status">Quotation loading or unavailable.</p>}
       <section className="panel project-history">
         <h2>Recent quotation changes</h2>
         <p>Latest 30 events; full audit history is retained.</p>
@@ -1290,7 +1343,20 @@ export function QuotationDraftWorkspace({
             ))}
         </ol>
       </section>
-      {create && <NewQuotation view={data} close={() => setCreate(false)} />}
+      {create && <NewQuotation view={data} initialIntake={intake} close={() => { setCreate(false); setIntake(undefined); }}
+        onCreated={procurement && !quoteId ? (id, uploadedId) => {
+          if (uploadedId) setSavedIntakeIds(list => [...list, uploadedId]);
+          select(id);
+        } : undefined} />}
+      {finalizeOpen && <RecordModal open title="Finalize ready quotations" onClose={() => { if (!batchBusy) setFinalizeOpen(false); }}>
+        <p>Each saved revision is frozen and archived separately.</p>
+        <ul>{drafts.map(q => <li key={q.id}>
+          {q.body.supplierName || q.body.ref || "Quotation"} · {chosenDrafts.some(item => item.id === q.id) ? "Will finalize" : "Needs review"}
+        </li>)}</ul>
+        <button type="button" className="button primary" disabled={batchBusy || !editable} onClick={() => void finalizeReady()}>
+          {batchBusy ? "Finalizing…" : `Finalize ${chosenDrafts.length} ready quotations`}
+        </button>
+      </RecordModal>}
     </>
   );
 }
