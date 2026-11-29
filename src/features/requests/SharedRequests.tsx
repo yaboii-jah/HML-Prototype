@@ -11,12 +11,14 @@ import { Register } from "@/src/components/ui/Register";
 import { Field, InlineError, PageHeader } from "@/src/components/ui/Primitives";
 import { MaterialDetailsRow, MaterialDetailsTrigger } from "@/src/components/ui/MaterialDetails";
 import { RecordModal } from "@/src/components/ui/RecordModal";
-import { MrfDocuments } from "./MrfDocuments";
+import { MrfDocuments, type MrfSubmissionPdf } from "./MrfDocuments";
+import { BrowserMrfExtraction, browserPdfAction, fingerprintPdf } from "./BrowserMrfExtraction";
 import { MrfExtraction } from "./MrfExtraction";
 import { MrfReview } from "./MrfReview";
 import { mrfEditable, mrfStatusLabel, mrfStatuses } from "@/src/domain/requests/workflow";
 import { detailFields, emptyMrfDraft, materialFields, type DraftCommand, type DraftMaterial, type MrfDraft, type RequestView, type SavedMrf } from "@/src/domain/requests/drafts";
-import { fillMrfDraft, removeMrfProposal, type AppliedExtraction } from "@/src/domain/requests/extraction";
+import { fillMrfDraft, removeMrfProposal, type AppliedExtraction, type BrowserAutofill } from "@/src/domain/requests/extraction";
+import { MAX_SUPPORTING_PDF } from "@/src/domain/requests/documents";
 
 const labels = { sourceRef: "Source MRF number", requestDate: "Request date", requestedBy: "Requested by", approvedBy: "Approved by", purchaser: "Purchaser / Procurement Officer", financeOfficer: "Finance Officer", specialInstructions: "Special instructions", name: "Material name", unit: "Unit", purpose: "Purpose", location: "Delivery location", remarks: "Remarks", neededDate: "Date needed", quantity: "Quantity", scopeId: "Scope of work" };
 const availability = "Save incomplete work as a draft. Submission requires complete requirements and a verified supporting PDF.";
@@ -88,10 +90,13 @@ function MaterialList({ items, edit, remove, move }: { items: DraftMaterial[]; e
   </>;
 }
 
-function DraftEditor({ latest, data }: { latest?: SavedMrf; data: RequestView }) {
+function DraftEditor({ latest: serverRecord, data }: { latest?: SavedMrf; data: RequestView }) {
   const router = useRouter(), live = useFoundationRealtime();
+  const [savedHere, setSavedHere] = useState<SavedMrf>();
+  const latest = savedHere && serverRecord && BigInt(savedHere.version) > BigInt(serverRecord.version) ? savedHere : serverRecord;
   const [local, setLocal] = useState({ draft: latest?.draft ?? emptyMrfDraft(), version: latest?.version ?? "", dirty: false });
-  const [projectId, setProjectId] = useState(latest?.projectId ?? "");
+  const [selectedProject, setSelectedProject] = useState<string | null>(null);
+  const projectId = selectedProject ?? latest?.projectId ?? "";
   const [step, setStep] = useState(0), [selected, setSelected] = useState<string | null>(null), [copySource, setCopySource] = useState("");
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [conflict, setConflict] = useState(false), [uncertain, setUncertain] = useState(false);
   const [workflowLocked, setWorkflowLocked] = useState(false);
@@ -99,6 +104,14 @@ function DraftEditor({ latest, data }: { latest?: SavedMrf; data: RequestView })
   const [appliedExtraction, setAppliedExtraction] = useState<AppliedExtraction | null>(null);
   const [checkingExtraction, setCheckingExtraction] = useState(false);
   const [extractionStale, setExtractionStale] = useState(false);
+  const [intakeAvailable, setIntakeAvailable] = useState(false);
+  const [browserFile, setBrowserFile] = useState<File | null>(null);
+  const [fingerprint, setFingerprint] = useState<{ file: File; sha256: string } | null>(null);
+  const [fingerprintError, setFingerprintError] = useState("");
+  const [browserPending, setBrowserPending] = useState(false);
+  const [officialUploadStarted, setOfficialUploadStarted] = useState(false);
+  const [browserProof, setBrowserProof] = useState<BrowserAutofill | null>();
+  const submissionPdf = useRef<MrfSubmissionPdf>(null);
   const operation = useRef<DraftCommand | null>(null), pending = useRef(false), dirtyRef = useRef(false), heading = useRef<HTMLHeadingElement>(null);
   const draft = !local.dirty && latest ? latest.draft : local.draft;
   const expected = !local.dirty && latest ? latest.version : local.version;
@@ -106,7 +119,30 @@ function DraftEditor({ latest, data }: { latest?: SavedMrf; data: RequestView })
   const editable = !latest || mrfEditable(latest);
   const formEditable = editable && latest?.correctionKind !== "documents";
   const project = data.projects.find(project => project.id === projectId);
+  const projectChanged = !!latest && latest.projectId !== projectId;
+  const projectCorrectable = latest?.projectCorrectable === true && !officialUploadStarted;
+  const mrfId = latest?.id;
+  const proof = browserProof === undefined ? latest?.browserAutofill : browserProof;
+  const selectedHash = fingerprint?.file === browserFile ? fingerprint?.sha256 : undefined;
+  const browserStale = !!proof && (extractionStale || proof.projectId !== latest?.projectId || !!selectedHash && proof.sha256 !== selectedHash);
+  const deferredUpload = formEditable && (intakeAvailable || !!proof);
   const material = draft.items.find(item => item.id === selected);
+  useEffect(() => {
+    if (!mrfId || !formEditable) return;
+    const controller = new AbortController();
+    void browserPdfAction({ type: "available", mrfId }, controller.signal).then(status => {
+      if (!controller.signal.aborted) setIntakeAvailable(status.available === true);
+    }).catch(() => { if (!controller.signal.aborted) setIntakeAvailable(false); });
+    return () => controller.abort();
+  }, [mrfId, formEditable]);
+  useEffect(() => {
+    if (!browserFile || browserFile.size > MAX_SUPPORTING_PDF) return;
+    let current = true;
+    void fingerprintPdf(browserFile).then(sha256 => {
+      if (current) setFingerprint({ file: browserFile, sha256 });
+    }).catch(() => { if (current) setFingerprintError("The selected PDF could not be read. Choose it again."); });
+    return () => { current = false; };
+  }, [browserFile]);
   useEffect(() => { dirtyRef.current = local.dirty || uncertain; }, [local.dirty, uncertain]);
   useEffect(() => {
     const unload = (event: BeforeUnloadEvent) => { if (dirtyRef.current) event.preventDefault(); };
@@ -125,14 +161,38 @@ function DraftEditor({ latest, data }: { latest?: SavedMrf; data: RequestView })
   };
   const changeStep = (index: number) => { setStep(index); queueMicrotask(() => heading.current?.focus()); };
   const save = async () => {
-    if (!formEditable || workflowLocked || checkingExtraction || pending.current || !project || (!uncertain && (stale || conflict || extractionStale))) return;
+    if (!formEditable || workflowLocked || checkingExtraction || browserPending || pending.current || !project
+      || (!uncertain && (stale || conflict || extractionStale || projectChanged && (!projectCorrectable || filePending)))) return;
     pending.current = true; setBusy(true); setError("");
-    operation.current ??= latest ? { type: "saveDraft", requestId: crypto.randomUUID(), mrfId: latest.id, expectedVersion: expected, draft,
-      ...(appliedExtraction ? { extractionProposalId: appliedExtraction.id } : {}) }
+    const proofChange = browserProof !== undefined ? { browserAutofill: browserProof } : {};
+    operation.current ??= latest ? projectChanged
+      ? { type: "changeDraftProject", requestId: crypto.randomUUID(), mrfId: latest.id, expectedVersion: expected, projectId,
+        draft: proof ? removeMrfProposal(draft, proof) : draft, ...(proof || browserProof === null ? { browserAutofill: null } : {}) }
+      : { type: "saveDraft", requestId: crypto.randomUUID(), mrfId: latest.id, expectedVersion: expected, draft, ...proofChange,
+        ...(appliedExtraction ? { extractionProposalId: appliedExtraction.id } : {}) }
       : { type: "createDraft", requestId: crypto.randomUUID(), projectId, draft };
+    const command = operation.current;
     try {
-      const result = await saveMrfDraftAction(operation.current);
-      if (result.ok) { dirtyRef.current = false; router.push(`/requests/${result.record.id}`); router.refresh(); }
+      const result = await saveMrfDraftAction(command);
+      if (result.ok) {
+        dirtyRef.current = false;
+        const requestPath = `/requests/${result.record.id}`;
+        if (command.type === "createDraft") {
+          router.replace(`${requestPath}/edit#supporting-pdf-heading`);
+        } else if (command.type === "changeDraftProject") {
+          setSavedHere(result.record);
+          setSelectedProject(null);
+          setLocal({ draft: result.record.draft, version: result.record.version, dirty: false });
+          setBrowserFile(null);
+          setBrowserProof(undefined);
+          operation.current = null;
+          setUncertain(false);
+          router.refresh();
+        } else {
+          router.push(requestPath);
+          router.refresh();
+        }
+      }
       else {
         setError(result.message); setConflict(!!result.conflict); setUncertain(!!result.uncertain);
         setExtractionStale(!!result.extractionStale);
@@ -146,6 +206,13 @@ function DraftEditor({ latest, data }: { latest?: SavedMrf; data: RequestView })
     const item: DraftMaterial = { id: crypto.randomUUID(), name: "", quantity: null, unit: source?.unit ?? "", neededDate: source?.neededDate ?? "", purpose: source?.purpose ?? "", location: source?.location ?? "", remarks: source?.remarks ?? "" };
     change({ ...draft, items: [...draft.items, item] }); setSelected(item.id);
   };
+  const discardBrowserAutofill = () => {
+    if (!proof) return;
+    setLocal({ draft: removeMrfProposal(draft, proof), version: expected, dirty: true });
+    setBrowserProof(null);
+    setExtractionStale(false);
+    operation.current = null;
+  };
   return <><Link className="back-link" href={latest ? `/requests/${latest.id}` : "/requests"}>Back to material requests</Link>
     <PageHeader title={latest ? `Edit ${latest.ref}` : "New material request"} description={latest ? "Shared project draft" : "MRF number: Assigned on save"} />
     <form className="form-stack request-wizard shared-mrf-editor" noValidate onSubmit={event => { event.preventDefault(); void save(); }}>
@@ -153,8 +220,10 @@ function DraftEditor({ latest, data }: { latest?: SavedMrf; data: RequestView })
       <div className="request-step-heading"><h2 ref={heading} tabIndex={-1}>{["Details", "Materials", "Review draft"][step]}</h2><p>Incomplete fields may be saved. Printed names do not establish authority.</p></div>
       <fieldset disabled={!formEditable || workflowLocked || busy || uncertain || checkingExtraction || !project && !!latest}>
         {step === 0 && <section className="panel"><div className="form-grid">
-          <Field label="Project"><select name="projectId" required value={projectId} disabled={!!latest} onChange={event => { setProjectId(event.target.value); change({ ...draft, scopeId: null }); }}><option value="">Choose an assigned project</option>{data.projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></Field>
-          <Field label="Scope of work"><select value={draft.scopeId ?? ""} onChange={event => change({ ...draft, scopeId: event.target.value || null })}><option value="">Unassigned</option>{project?.scopes.map(scope => <option key={scope.id} value={scope.id}>{scope.name}</option>)}</select></Field>
+          <Field label="Project"><select name="projectId" required value={projectId} disabled={!!latest && (!projectCorrectable || filePending || browserPending)} onChange={event => { setSelectedProject(event.target.value); change({ ...draft, scopeId: null }); }}><option value="" disabled={!!latest}>Choose an assigned project</option>{data.projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></Field>
+          {projectChanged && <p role="status">Saving assigns a new MRF number and clears the scope.{proof ? " Untouched autofill is cleared. Your entries and edits carry over." : " The other details and materials carry over."}</p>}
+          {!projectChanged && latest && !projectCorrectable && <p className="muted">Project changes are available before the first PDF upload or submission.</p>}
+          <Field label="Scope of work"><select value={draft.scopeId ?? ""} disabled={projectChanged} onChange={event => change({ ...draft, scopeId: event.target.value || null })}><option value="">Unassigned</option>{project?.scopes.map(scope => <option key={scope.id} value={scope.id}>{scope.name}</option>)}</select></Field>
           <Field label="Request date"><input type="date" value={draft.requestDate} onChange={event => change({ ...draft, requestDate: event.target.value })} /></Field>
           {detailFields.map(key => <Field label={labels[key]} key={key}>{key === "specialInstructions" ? <textarea maxLength={4000} value={draft[key]} onChange={event => change({ ...draft, [key]: event.target.value })} /> : <input name={key} maxLength={4000} value={draft[key]} onChange={event => change({ ...draft, [key]: event.target.value })} />}</Field>)}
         </div></section>}
@@ -172,7 +241,7 @@ function DraftEditor({ latest, data }: { latest?: SavedMrf; data: RequestView })
       {latest?.correctionKind === "documents" && <p role="status">Supporting-PDF-only correction: the form and scope remain locked.</p>}
       {(stale || conflict) && latest && <section className="panel" role="status"><h2>Review saved changes</h2><p>Your input is preserved. Latest saved by {latest.updaterName}. Review the differences, reconcile your draft, then save.</p><DraftDifferences local={draft} saved={latest.draft} /><button type="button" className="button secondary" disabled={!!appliedExtraction || checkingExtraction || busy || uncertain} onClick={() => { setLocal({ draft, version: latest.version, dirty: true }); setConflict(false); setError(""); operation.current = null; }}>I reviewed the latest MRF; keep my draft</button><button type="button" className="button secondary" disabled={checkingExtraction || busy || uncertain} onClick={() => {
         setLocal({ draft: latest.draft, version: latest.version, dirty: false }); setConflict(false); setError("");
-        setAppliedExtraction(null); setExtractionStale(false); operation.current = null;
+        setAppliedExtraction(null); setBrowserProof(undefined); setSelectedProject(null); setExtractionStale(false); operation.current = null;
       }}>Discard my input and use saved draft</button></section>}
       {appliedExtraction && <div className="mrf-extraction-notice">
         {(extractionStale || stale) && <p role="status">The draft, PDF or autofill changed. Undo autofill to keep working on your other edits.</p>}
@@ -182,14 +251,41 @@ function DraftEditor({ latest, data }: { latest?: SavedMrf; data: RequestView })
         }}>Undo autofill</button>
       </div>}
       {!project?.code && <p role="status">Choose an assigned project with a configured document code before saving.</p>}
-      <div className="form-actions request-wizard-actions"><div><Link className="button secondary" href={latest ? `/requests/${latest.id}` : "/requests"}>Cancel</Link><button className="button primary" disabled={!formEditable || busy || checkingExtraction || !project?.code || (!uncertain && (stale || conflict || extractionStale))}>{busy ? "Saving…" : uncertain ? "Retry same save" : "Save draft"}</button></div><div>{step > 0 && <button type="button" className="button secondary" onClick={() => changeStep(step - 1)}>Back</button>}{step < 2 && <button type="button" className="button secondary" onClick={() => changeStep(step + 1)}>Next</button>}</div></div>
+      <div className="form-actions request-wizard-actions"><div><Link className="button secondary" href={latest ? `/requests/${latest.id}` : "/requests"}>Cancel</Link><button className="button primary" disabled={!formEditable || busy || workflowLocked || checkingExtraction || browserPending || !project?.code || (!uncertain && (stale || conflict || extractionStale || projectChanged && (!projectCorrectable || filePending)))}>{busy ? "Saving…" : uncertain ? "Retry same save" : projectChanged ? "Save project change" : "Save draft"}</button></div><div>{step > 0 && <button type="button" className="button secondary" onClick={() => changeStep(step - 1)}>Back</button>}{step < 2 && <button type="button" className="button secondary" onClick={() => changeStep(step + 1)}>Next</button>}</div></div>
     </form>
-    {latest && <MrfReview saved={latest} role={data.role} draft={draft} expectedVersion={expected}
+    {latest && <MrfReview key={latest.projectId} saved={latest} role={data.role} draft={draft} expectedVersion={expected}
       extractionProposalId={appliedExtraction?.id} onExtractionStale={() => setExtractionStale(true)}
-      disabled={busy || uncertain || stale || conflict || extractionStale || !editable || filePending || checkingExtraction}
+      browserAutofill={browserProof} selectedPdfName={deferredUpload ? browserFile?.name : undefined}
+      prepareAttachment={deferredUpload && browserFile && selectedHash ? async () => {
+        if (!submissionPdf.current) throw Error("Select the supporting PDF again.");
+        return submissionPdf.current.prepare();
+      } : undefined}
+      disabled={busy || uncertain || stale || conflict || extractionStale || !editable || filePending || checkingExtraction
+        || projectChanged || browserPending || browserStale || !!proof && !selectedHash || deferredUpload && !!browserFile && !selectedHash
+        || !!appliedExtraction && deferredUpload && !!browserFile}
       onPendingChange={setWorkflowLocked} onSubmitted={() => { dirtyRef.current = false; router.push(`/requests/${latest.id}`); router.refresh(); }} />}
-    {latest ? <MrfDocuments mrfId={latest.id} editable={editable} onPendingFile={setFilePending}
-      extraction={formEditable ? revision => <MrfExtraction key={`${latest.version}:${revision}`}
+    {latest ? <MrfDocuments key={latest.projectId} mrfId={latest.id} editable={editable && !projectChanged && !workflowLocked} onPendingFile={setFilePending}
+      deferredUpload={deferredUpload} submissionPdf={submissionPdf}
+      onUploadStarted={() => setOfficialUploadStarted(true)}
+      onFileSelected={file => { setBrowserFile(file); setFingerprintError(""); }}
+      selectedFileControls={<>
+        {proof && !browserFile && <p role="status">Select the same PDF to submit the saved autofill.</p>}
+        {browserStale && <div role="status"><p>The PDF or project changed. Clear the old autofill to continue manually or extract again. Your edits will stay.</p>
+          <button type="button" className="button secondary" disabled={busy || uncertain || workflowLocked} onClick={discardBrowserAutofill}>Clear old autofill</button></div>}
+        {proof && !browserStale && <button type="button" className="button secondary" disabled={busy || uncertain || workflowLocked} onClick={discardBrowserAutofill}>Undo autofill</button>}
+        <InlineError message={fingerprintError} />
+        {intakeAvailable && browserFile && selectedHash && !proof && !appliedExtraction && <BrowserMrfExtraction key={`${latest.version}:${selectedHash}`}
+          file={browserFile} sha256={selectedHash} mrfId={latest.id} version={latest.version} projectName={project?.name ?? ""}
+          disabled={busy || uncertain || stale || conflict || projectChanged || workflowLocked} onPending={setBrowserPending}
+          onFill={(proposal, id) => {
+            const next = fillMrfDraft(draft, proposal, id, () => crypto.randomUUID());
+            if (!next.applied.rowIds.length && !Object.keys(next.applied.fields).length) return;
+            operation.current = null;
+            setBrowserProof({ ...next.applied, sha256: selectedHash, projectId: latest.projectId });
+            setLocal({ draft: next.draft, version: expected, dirty: true });
+          }} />}
+      </>}
+      extraction={formEditable && !proof && (!deferredUpload || !browserFile) ? revision => <MrfExtraction key={`${latest.version}:${revision}`}
         mrfId={latest.id} version={latest.version} attachmentRevision={revision} projectName={project?.name ?? ""}
         disabled={stale || conflict || busy || uncertain || workflowLocked || filePending} applied={!!appliedExtraction} onChecking={setCheckingExtraction}
         onFill={(proposal, id) => {

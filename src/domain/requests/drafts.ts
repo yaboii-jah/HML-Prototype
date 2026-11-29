@@ -1,15 +1,18 @@
 import { UUID_PATTERN, isAuthRole, type AuthRole } from "../auth/session.ts";
 import { record } from "../projects/projects.ts";
 import { parseMrfWorkflow, type MrfWorkflow } from "./workflow.ts";
+import { parseBrowserAutofill, type BrowserAutofill } from "./extraction.ts";
 
 export const detailFields = ["sourceRef", "requestedBy", "approvedBy", "purchaser", "financeOfficer", "specialInstructions"] as const;
 export const materialFields = ["name", "unit", "purpose", "location", "remarks"] as const;
 export type DraftMaterial = { id: string; quantity: string | null; neededDate: string } & Record<typeof materialFields[number], string>;
 export type MrfDraft = { scopeId: string | null; requestDate: string; items: DraftMaterial[] } & Record<typeof detailFields[number], string>;
-export type SavedMrf = MrfWorkflow & { id: string; projectId: string; ref: string; version: string; draft: MrfDraft; creatorId: string; creatorName: string; updaterId: string; updaterName: string; createdAt: string; updatedAt: string };
+export type SavedMrf = MrfWorkflow & { id: string; projectId: string; ref: string; version: string; draft: MrfDraft; creatorId: string; creatorName: string; updaterId: string; updaterName: string; createdAt: string; updatedAt: string; projectCorrectable?: boolean; browserAutofill?: BrowserAutofill | null };
 export type RequestProject = { id: string; name: string; code: string | null; scopes: { id: string; name: string }[] };
 export type RequestView = { role: AuthRole; requests: SavedMrf[]; projects: RequestProject[] };
-export type DraftCommand = { type: "createDraft"; requestId: string; projectId: string; draft: MrfDraft } | { type: "saveDraft"; requestId: string; mrfId: string; expectedVersion: string; draft: MrfDraft; extractionProposalId?: string };
+export type DraftCommand = { type: "createDraft"; requestId: string; projectId: string; draft: MrfDraft }
+  | { type: "saveDraft"; requestId: string; mrfId: string; expectedVersion: string; draft: MrfDraft; extractionProposalId?: string; browserAutofill?: BrowserAutofill | null }
+  | { type: "changeDraftProject"; requestId: string; mrfId: string; expectedVersion: string; projectId: string; draft: MrfDraft; browserAutofill?: BrowserAutofill | null };
 export type DraftResult = { ok: true; record: SavedMrf; changed: boolean } | { ok: false; message: string; conflict?: boolean; uncertain?: boolean; extractionStale?: boolean };
 
 export const uuid = (value: unknown): value is string => typeof value === "string" && UUID_PATTERN.test(value);
@@ -59,10 +62,18 @@ export function parseDraftCommand(value: unknown): DraftCommand | null {
   const raw = record(value), draft = parseMrfDraft(raw?.draft);
   if (!raw || !uuid(raw.requestId) || !draft) return null;
   if (raw.type === "createDraft" && uuid(raw.projectId)) return { type: raw.type, requestId: raw.requestId, projectId: raw.projectId, draft };
-  if (raw.type === "saveDraft" && uuid(raw.mrfId) && typeof raw.expectedVersion === "string" && /^[1-9]\d{0,18}$/.test(raw.expectedVersion)) {
+  if (uuid(raw.mrfId) && typeof raw.expectedVersion === "string" && /^[1-9]\d{0,18}$/.test(raw.expectedVersion)) {
+    const proof = raw.browserAutofill == null ? raw.browserAutofill : parseBrowserAutofill(raw.browserAutofill);
+    if (raw.browserAutofill != null && !proof) return null;
+    const common = { requestId: raw.requestId, mrfId: raw.mrfId, expectedVersion: raw.expectedVersion, draft,
+      ...(proof !== undefined ? { browserAutofill: proof } : {}) };
+    if (raw.type === "changeDraftProject" && uuid(raw.projectId) && raw.extractionProposalId === undefined) {
+      return { ...common, type: raw.type, projectId: raw.projectId };
+    }
+    if (raw.type !== "saveDraft") return null;
     const extractionProposalId = raw.extractionProposalId;
-    if (extractionProposalId !== undefined && !uuid(extractionProposalId)) return null;
-    return { type: raw.type, requestId: raw.requestId, mrfId: raw.mrfId, expectedVersion: raw.expectedVersion, draft,
+    if (extractionProposalId !== undefined && (!uuid(extractionProposalId) || proof)) return null;
+    return { ...common, type: raw.type,
       ...(extractionProposalId ? { extractionProposalId } : {}) };
   }
   return null;
@@ -77,7 +88,11 @@ export function parseSavedMrf(value: unknown): SavedMrf | null {
     || typeof raw.createdAt !== "string" || !Number.isFinite(Date.parse(raw.createdAt))
     || typeof raw.updatedAt !== "string" || !Number.isFinite(Date.parse(raw.updatedAt))) return null;
   if (!workflow) return null;
-  return { ...workflow, id: raw.id, projectId: raw.projectId, ref: raw.ref, version: raw.version, draft, creatorId: raw.creatorId, creatorName: raw.creatorName, updaterId: raw.updaterId, updaterName: raw.updaterName, createdAt: raw.createdAt, updatedAt: raw.updatedAt };
+  const browserAutofill = parseBrowserAutofill(raw.browserAutofill);
+  if (raw.browserAutofill != null && !browserAutofill) return null;
+  return { ...workflow, id: raw.id, projectId: raw.projectId, ref: raw.ref, version: raw.version, draft, creatorId: raw.creatorId, creatorName: raw.creatorName, updaterId: raw.updaterId, updaterName: raw.updaterName, createdAt: raw.createdAt, updatedAt: raw.updatedAt,
+    ...(raw.projectCorrectable !== undefined ? { projectCorrectable: raw.projectCorrectable === true } : {}),
+    ...(raw.browserAutofill !== undefined ? { browserAutofill } : {}) };
 }
 export function parseRequestView(value: unknown): RequestView | null {
   const raw = record(value);

@@ -23,9 +23,8 @@ export async function checkRequestDrafts({ browser, second, client, login, logou
   await browser.wait("return !!document.querySelector('select[name=projectId]')");
   await browser.run(`const el=document.querySelector('select[name=projectId]');el.value='${project}';el.dispatchEvent(new Event('change',{bubbles:true}));`);
   await browser.click('.request-wizard-actions .primary');
-  await browser.wait(`return document.querySelector('h1')?.textContent==='${code}-MRF-0001'`);
-  const id = await browser.run("return location.pathname.split('/').at(-1)");
-  await browser.navigate(`/requests/${id}/edit`);
+  await browser.wait(`return location.pathname.endsWith('/edit') && location.hash==='#supporting-pdf-heading' && document.activeElement?.id==='supporting-pdf-heading' && document.querySelector('h1')?.textContent==='Edit ${code}-MRF-0001'`);
+  const id = await browser.run("return location.pathname.split('/').at(-2)");
   // Navigation can finish before React attaches the tab handlers. Selecting the
   // same tab is harmless; wait for its working controls before the first write.
   await browser.wait("const tab=[...document.querySelectorAll('.request-steps button')].find(el=>el.textContent.includes('Materials'));tab?.click();return [...document.querySelectorAll('button')].some(el=>el.textContent==='Add material');");

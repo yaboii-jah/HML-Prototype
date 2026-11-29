@@ -242,11 +242,15 @@ New MRF-related uploads and archive jobs use the saved MRF number under the mapp
 
 Supporting and approved MRF PDFs open in an on-demand app viewer over the protected Range endpoint. Staff choose Download to save a file. The preview clears when the selected document or access changes.
 
+An assigned Site Personnel user can correct the project on a saved, unsubmitted draft before its first project attachment upload. The checked operation requires access to both projects, allocates a destination-project number, clears the old scope, and preserves the draft ID. It audits the transition and invalidates both projects’ request lists. Old numbers stay allocated.
+
 ### MRF Extraction
 
 Assigned Site Personnel can choose **Extract and fill** on a saved, form-editable MRF with a verified supporting PDF. The pilot sends the complete verified PDF in one stateless Gemini call, up to 10 MB and 100 pages. The result fills blank details and appends unmatched material rows from one identifiable MRF and its continuation pages. Existing entries are preserved, including edits entered during extraction. New drafts start with a blank request date. The editor surfaces a project mismatch and the printed MRF number for comparison. Staff review and edit the filled form, can undo autofill, and can use the ordinary draft save or **Save and submit**.
 
 Private Postgres jobs bind the initiating user and access revision to the saved draft version and exact supporting PDF identity, revision, and hash. Workflow leases recover interrupted dispatch. Workers reverify the Drive bytes and current access before extraction and recheck authority before recording a result. After reopening, **Fill from PDF** reuses a ready result. Results expire after seven days and become unavailable sooner when their bound versions change. The existing save and submission transactions both check the result and its versions. Manual editing remains available independently of the provider.
+
+When browser-first extraction is enabled, the server encrypts the selected PDF in bounded chunks stored in private Postgres intake tables. The worker checks the saved draft version and current project access, then decrypts and checks the complete PDF and hash before extraction. Terminal extraction deletes the chunks, and delayed cleanup expires abandoned intake after 24 hours. Draft saves retain the verified fingerprint and autofill provenance so staff can reselect the same file or clear untouched autofill while keeping manual edits. **Save and submit** attaches the selected PDF in the existing project Drive folder and waits for verification. Submission checks the attachment revision and exact fingerprint before accepting browser autofill. A project correction clears untouched autofill from the former project.
 
 ### Quotation Extraction
 
