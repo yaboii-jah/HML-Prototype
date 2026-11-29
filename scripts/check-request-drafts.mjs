@@ -25,6 +25,9 @@ export async function checkRequestDrafts({ browser, second, client, login, logou
   await browser.click('.request-wizard-actions .primary');
   await browser.wait(`return location.pathname.endsWith('/edit') && location.hash==='#supporting-pdf-heading' && document.activeElement?.id==='supporting-pdf-heading' && document.querySelector('h1')?.textContent==='Edit ${code}-MRF-0001'`);
   const id = await browser.run("return location.pathname.split('/').at(-2)");
+  const intakeRequest = `credentials=>fetch('/api/mrf-browser-pdf',{method:'POST',credentials,headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'available',mrfId:'${id}'})})`;
+  assert.equal(await browser.run(`return (await (await (${intakeRequest})('same-origin')).json()).available`), true);
+  assert.equal(await browser.run(`return (await (${intakeRequest})('omit')).status`), 401);
   // Navigation can finish before React attaches the tab handlers. Selecting the
   // same tab is harmless; wait for its working controls before the first write.
   await browser.wait("const tab=[...document.querySelectorAll('.request-steps button')].find(el=>el.textContent.includes('Materials'));tab?.click();return [...document.querySelectorAll('button')].some(el=>el.textContent==='Add material');");
