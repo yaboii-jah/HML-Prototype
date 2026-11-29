@@ -450,6 +450,7 @@ async function checkIntake({ browser, drive, client, buyer, sql, mrf, click, sav
   for (const width of [1440, 375]) {
     await browser.call('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: width === 375 });
     const prior = Number(await linked()), providerCalls = drive.gemini.inputs.length;
+    const driveCount = drive.files.size;
     await browser.navigate(`/requests/${mrf}/quotes`);
     await click(browser, 'Create quotation draft');
     await browser.run("const field=document.querySelector('dialog select[name=supplierId]');field.value='quote-only';field.dispatchEvent(new Event('change',{bubbles:true}));");
@@ -457,22 +458,20 @@ async function checkIntake({ browser, drive, client, buyer, sql, mrf, click, sav
     await browser.wait(`return !!document.querySelector(${JSON.stringify(upload)})`);
     assert.equal(await browser.run("return document.querySelector('dialog input[name=supplierName]').value"), '');
     await browser.run(`const dt=new DataTransfer();${originals.map(file => `dt.items.add(new File([Uint8Array.from(atob('${file.bytes.toString('base64')}'),c=>c.charCodeAt(0))],${JSON.stringify(file.name)},{type:${JSON.stringify(file.mime)}}));`).join('')}const input=document.querySelector(${JSON.stringify(upload)});input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));`);
-    if (width === 1440) {
-      drive.faults.shareIntake = true;
-      await click(browser, 'Extract and fill');
-      await browser.wait("return !!document.querySelector('dialog [role=alert]')");
-      assert.equal(await read(`select count(*) from private.quotation_intakes where request_id='${mrf}' and state<>'closed';`), '0');
-      drive.faults.shareIntake = false;
-    }
+    assert.equal(drive.files.size, driveCount, 'Selecting files leaves Drive untouched');
     await click(browser, 'Extract and fill');
     await browser.wait("return document.querySelector('dialog input[name=supplierName]')?.value==='Printed Quotation Supplier'", 60000);
     assert.equal(Number(await linked()), prior, 'Extracting supplier details never links an MRF');
     assert.equal(drive.gemini.inputs.length, providerCalls + 1);
+    assert.equal(drive.files.size, driveCount, 'Extraction leaves Drive untouched');
+    assert.equal(await read(`select count(*) from private.quotation_intake_chunks c
+      join private.quotation_intake_files f on f.id=c.file_id join private.quotation_intakes i on i.id=f.intake_id
+      where i.request_id='${mrf}' and i.state='ready';`), '2');
     const name = width === 1440 ? 'Reviewed quote only' : 'Reviewed directory quote';
     await browser.fill('dialog input[name=supplierName]', name);
     if (width === 375) await browser.run(`const field=document.querySelector('dialog select[name=supplierId]');field.value=${JSON.stringify(directory)};field.dispatchEvent(new Event('change',{bubbles:true}));`);
     if (width === 1440) {
-      drive.faults.loseCopyResponse = true;
+      drive.faults.loseFinalResponse = true;
       await browser.run(`const fetchOriginal=window.fetch; window.fetch=async function(input,init){
         const response=await fetchOriginal(input,init);
         if(new Headers(init?.headers).has('Next-Action')){window.fetch=fetchOriginal;await response.text();throw Error('Simulated lost first-save response');}
@@ -502,6 +501,22 @@ async function checkIntake({ browser, drive, client, buyer, sql, mrf, click, sav
     row = await draft();
     assert.equal(row.body.lines.length, 0);
     assert.equal(row.files.length, 2);
+    const savedFiles = [...drive.files.values()].filter(file => file.appProperties?.hmlQuotation === quote && !file.trashed);
+    assert.equal(savedFiles.length, 2);
+    const mappedFolder = await read(`select f.folder_id from private.project_document_folders f
+      join public.material_requests r on r.project_id=f.project_id where r.id='${mrf}' and f.current;`);
+    for (const file of savedFiles) {
+      let parent = file.parents[0];
+      while (parent && parent !== mappedFolder) parent = drive.files.get(parent)?.parents[0];
+      assert.equal(parent, mappedFolder, 'Saved original belongs to the mapped project folder');
+    }
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const count = await read(`select count(*) from private.quotation_intake_chunks c join private.quotation_intake_files f on f.id=c.file_id
+        join private.quotation_intakes i on i.id=f.intake_id where i.quote_id='${quote}';`);
+      if (count === '0') break;
+      assert.ok(attempt < 19, 'Verified originals release their temporary chunks');
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
     await save(browser);
     row = await draft();
     assert.equal(row.body.lines[1].sourceFileId, row.files.find(file => file.name === 'intake.png').id);

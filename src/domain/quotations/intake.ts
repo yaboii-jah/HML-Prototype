@@ -1,6 +1,7 @@
 import { record } from "../projects/projects.ts";
 import { quoteUuid, validQuoteFile, type QuoteBody, type QuoteFile } from "./drafts.ts";
 
+export const QUOTATION_INTAKE_CHUNK_SIZE = 1024 * 1024;
 export const quotedSupplierFields = ["supplierName", "address", "tin", "contactName", "email", "phone"] as const;
 export type QuotedSupplier = Pick<QuoteBody, (typeof quotedSupplierFields)[number]>;
 export type IntakeFile = QuoteFile & { offset: number; uploaded: boolean };

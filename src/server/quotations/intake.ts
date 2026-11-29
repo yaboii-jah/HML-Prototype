@@ -1,9 +1,10 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { start } from "workflow/api";
 import { record } from "@/src/domain/projects/projects";
-import { QUOTE_GROUP_LIMIT, quoteUuid, validQuoteFile } from "@/src/domain/quotations/drafts";
+import { QUOTE_FILE_LIMIT, QUOTE_GROUP_LIMIT, quoteUuid, validQuoteFile } from "@/src/domain/quotations/drafts";
 import { QUOTE_EXTRACTION_FILES, QUOTE_EXTRACTION_PAGES } from "@/src/domain/quotations/extraction";
-import { parseIntakeStatus } from "@/src/domain/quotations/intake";
+import { parseIntakeStatus, QUOTATION_INTAKE_CHUNK_SIZE } from "@/src/domain/quotations/intake";
 import { serviceRpc } from "@/src/server/auth/service-rpc";
 import { documentActor, DocumentHttpError } from "@/src/server/documents/access";
 import { documentDrive, documentRoot } from "@/src/server/documents/config";
@@ -13,6 +14,13 @@ import { quotationExtractionEnabled } from "./extraction";
 import { quotationSourceValues } from "./extraction-provider";
 import { InvalidQuotationOriginal, validateQuotationOriginal } from "./original-validation";
 import { optionalOriginalText, quotationIntakeTags, resumeOriginal } from "./resumable-original";
+import { decryptQuotationChunk, encryptQuotationChunk, quotationIntakeEncryptionAvailable } from "./intake-chunks";
+
+function intakeUnavailableReason() {
+  if (!quotationExtractionEnabled()) return "AI extraction is unavailable in this environment. You can still enter quotations manually.";
+  if (!quotationIntakeEncryptionAvailable()) return "Private quotation uploads are unavailable. You can still enter quotations manually.";
+  return "";
+}
 
 export function quotationIntakeWorker(target: string, action: string, leaseId: string | null = null, patch = {}) {
   return serviceRpc("quotation_intake_worker", { target, action, lease_id: leaseId, patch });
@@ -23,20 +31,16 @@ export async function quotationIntakeCommand(value: unknown, actor: Awaited<Retu
   const raw = record(value);
   if (!raw || !quoteUuid(raw.mrfId) || !["status", "begin", "start", "cancel"].some(type => type === raw.type)
     || (raw.intakeId !== undefined && !quoteUuid(raw.intakeId))) throw new DocumentHttpError(400, "Choose the current material request.");
-  const folderId = process.env.QUOTATION_INTAKE_DRIVE_FOLDER_ID;
-  if (raw.type === "begin" && (!folderId || !quotationExtractionEnabled())) return { state: "disabled" };
-  // Status remains recoverable after an intake is started even if the provider is turned off.
-  if (raw.type === "status" && !folderId) return { state: "disabled" };
+  const unavailable = intakeUnavailableReason();
+  if (raw.type === "begin" && unavailable) return { state: "disabled", reason: unavailable };
   const command: Record<string, unknown> = { type: raw.type, mrfId: raw.mrfId, intakeId: raw.intakeId };
   if (raw.type === "begin") {
-    if (!folderId || !quoteUuid(raw.operationId) || !Array.isArray(raw.files) || raw.files.length < 1 || raw.files.length > QUOTE_EXTRACTION_FILES
+    if (!quoteUuid(raw.operationId) || !Array.isArray(raw.files) || raw.files.length < 1 || raw.files.length > QUOTE_EXTRACTION_FILES
       || !raw.files.every(validQuoteFile) || raw.files.reduce((sum, file) => sum + file.size, 0) > QUOTE_GROUP_LIMIT) {
       throw new DocumentHttpError(400, "Choose up to 12 PDF/JPEG/PNG/WebP originals, 20 MiB each and 45 MiB total.");
     }
-    await documentDrive().validatePrivateFolder(folderId, documentRoot());
     command.operationId = raw.operationId;
     command.files = raw.files.map(({ name, mime, size, sha256 }) => ({ name, mime, size, sha256 }));
-    command.folderId = folderId;
     command.batch = raw.batch === true;
   }
   const response = record(await serviceRpc("quotation_intake_command", { actor, command }));
@@ -49,7 +53,7 @@ export async function quotationIntakeCommand(value: unknown, actor: Awaited<Retu
     await quotationIntakeWorker(status.id, "schedule");
   }
   if (status.id && response.dispatch === true) await start(quotationIntakeExtractionWorkflow, [status.id]).catch(() => {});
-  return status.state === "idle" && !quotationExtractionEnabled() ? { state: "disabled" } : status;
+  return status.state === "idle" && unavailable ? { state: "disabled", reason: unavailable } : status;
 }
 
 export async function listQuotationIntakes(mrfId: string | null, actor: Awaited<ReturnType<typeof documentActor>>) {
@@ -58,14 +62,21 @@ export async function listQuotationIntakes(mrfId: string | null, actor: Awaited<
   const result = record(await serviceRpc("quotation_intake_command", { actor, command: { type: "list", mrfId } }));
   if (!Array.isArray(result?.ids) || !result.ids.every(quoteUuid)) throw Error("Invalid quotation upload list");
   const statuses = await Promise.all(result.ids.map(intakeId => quotationIntakeCommand({ type: "status", mrfId, intakeId }, actor)));
-  return { enabled: !!process.env.QUOTATION_INTAKE_DRIVE_FOLDER_ID && quotationExtractionEnabled(), groups: statuses.filter(status => "id" in status && status.id) };
+  const reason = intakeUnavailableReason();
+  return { enabled: !reason, reason, groups: statuses.filter(status => "id" in status && status.id) };
 }
 
 export async function transferIntakeOriginal(fileId: string, bytes?: Uint8Array, offset?: number) {
   const actor = await documentActor();
   const call = (action: string, lease: string | null = null, patch = {}) => serviceRpc("quotation_intake_transfer", { actor, file_id: fileId, action, lease_id: lease, patch });
   const file = rowValue(await call("claim"));
-  if (file.complete === true) return { complete: true, offset: Number(file.offset) };
+  if (file.complete === true || file.chunkSize === QUOTATION_INTAKE_CHUNK_SIZE) {
+    if (!bytes || file.complete === true) return file;
+    if (offset === undefined || offset % QUOTATION_INTAKE_CHUNK_SIZE !== 0 || bytes.length > QUOTATION_INTAKE_CHUNK_SIZE || !bytes.length) {
+      throw new DocumentHttpError(400, "Invalid original-file chunk.");
+    }
+    return rowValue(await call("append", null, { offset, encrypted: encryptQuotationChunk(fileId, offset, bytes) }));
+  }
   const lease = textValue(file.lease), parent = textValue(file.folderId), drive = documentDrive();
   try {
     if (!file.drive_id) await drive.validatePrivateFolder(parent, documentRoot());
@@ -86,11 +97,15 @@ export async function processIntakeExtraction(id: string) {
   const originals: { id: string; bytes: Uint8Array; mime: string; pages: number }[] = [];
   let pages = 0;
   try {
-    const drive = documentDrive(), parent = textValue(job.folderId);
-    await drive.validatePrivateFolder(parent, documentRoot());
+    const parent = optionalOriginalText(job.folderId);
+    const drive = parent ? documentDrive() : null;
+    if (drive) await drive.validatePrivateFolder(parent, documentRoot());
     for (const value of job.files) {
       const file = rowValue(value), mime = textValue(file.mime), fileId = textValue(file.id);
-      const bytes = await drive.verifyFile(textValue(file.drive_id), parent, quotationIntakeTags(id, fileId), Number(file.size), textValue(file.sha256), mime);
+      const size = Number(file.size), sha256 = textValue(file.sha256);
+      const bytes = drive
+        ? await drive.verifyFile(textValue(file.drive_id), parent, quotationIntakeTags(id, fileId), size, sha256, mime)
+        : await readIntakeOriginal(id, lease, fileId, size, sha256);
       const count = await validateQuotationOriginal(bytes, mime);
       pages += count;
       originals.push({ id: fileId, bytes, mime, pages: count });
@@ -102,6 +117,17 @@ export async function processIntakeExtraction(id: string) {
   const result = await quotationSourceValues(originals);
   if ("reason" in result) await fail(result.reason);
   else await quotationIntakeWorker(id, "complete", lease, result.proposal);
+}
+
+async function readIntakeOriginal(intakeId: string, lease: string, fileId: string, size: number, sha256: string) {
+  if (!Number.isSafeInteger(size) || size < 5 || size > QUOTE_FILE_LIMIT) throw new InvalidQuotationOriginal();
+  const bytes = Buffer.alloc(size);
+  for (let offset = 0; offset < size; offset += QUOTATION_INTAKE_CHUNK_SIZE) {
+    const chunk = rowValue(await quotationIntakeWorker(intakeId, "readChunk", lease, { fileId, offset }));
+    decryptQuotationChunk(fileId, offset, textValue(chunk.encrypted), Math.min(QUOTATION_INTAKE_CHUNK_SIZE, size - offset)).copy(bytes, offset);
+  }
+  if (createHash("sha256").update(bytes).digest("hex") !== sha256) throw new InvalidQuotationOriginal();
+  return bytes;
 }
 
 export async function cleanupQuotationIntake(id: string): Promise<string | null> {

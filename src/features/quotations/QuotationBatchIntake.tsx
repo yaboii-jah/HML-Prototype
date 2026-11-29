@@ -29,6 +29,7 @@ export function QuotationBatchIntake({ mrfId, editable, review, savedIds }: {
   const [groups, setGroups] = useState<Group[]>([]);
   const [statuses, setStatuses] = useState<QuotationIntakeStatus[]>([]);
   const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [unavailableReason, setUnavailableReason] = useState("");
   const [error, setError] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [progress, setProgress] = useState("");
@@ -50,6 +51,7 @@ export function QuotationBatchIntake({ mrfId, editable, review, savedIds }: {
         const parsed = result.groups.map(parseIntakeStatus) as (QuotationIntakeStatus | null)[];
         if (parsed.some(status => !status?.id)) throw Error("Could not read quotation upload groups.");
         setEnabled(result.enabled === true);
+        setUnavailableReason(typeof result.reason === "string" ? result.reason : "");
         setStatuses(parsed.filter((status): status is QuotationIntakeStatus => !!status?.id));
         setError("");
       } catch (problem) {
@@ -138,12 +140,11 @@ export function QuotationBatchIntake({ mrfId, editable, review, savedIds }: {
     const files = groups.find(group => group.id === id)?.files;
     return !status ? !!files?.length : status.state === "open" && (!!files?.length || status.files.every(file => file.uploaded));
   });
-  if (enabled === false && !ids.length) return null;
   const accept = QUOTE_MIMES.join(",");
   return (
     <section className="panel" aria-labelledby="batch-originals">
       <h2 id="batch-originals">Quotation originals</h2>
-      <p>Keep each offer in its own group. Add continuation pages to the same group.</p>
+      <p>{unavailableReason || "Keep each offer in its own group. Add continuation pages to the same group."}</p>
       <InlineError message={error} />
       {editable && enabled && <>
         <Field label="Select separate offers">

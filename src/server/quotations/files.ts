@@ -21,6 +21,8 @@ import {
   InvalidQuotationOriginal,
 } from "./original-validation";
 import { optionalOriginalText, quotationIntakeTags, resumeOriginal } from "./resumable-original";
+import { QUOTATION_INTAKE_CHUNK_SIZE } from "@/src/domain/quotations/intake";
+import { decryptQuotationChunk } from "./intake-chunks";
 
 export const quotationOriginalTags = (fileId: string, quoteId: string) => ({
   hmlQuotationFile: fileId,
@@ -197,7 +199,29 @@ export async function processQuotationFileJob(jobId: string) {
           await checkpoint({ intakeDestination: await drive.generateId() });
           driveId = textValue(rowValue(job.file).drive_file_id);
         }
-        if (!await drive.find(driveId)) {
+        const savedOriginal = await drive.find(driveId);
+        if (intake.folderId === null && savedOriginal?.size !== String(file.size)) {
+          if (Date.parse(textValue(intake.expiresAt)) <= Date.now()) throw new InvalidQuotationOriginal();
+          const fileId = textValue(file.id), size = Number(file.size);
+          const upload = async (bytes?: Uint8Array, offset?: number) => {
+            const saved = record(job?.checkpoint);
+            return resumeOriginal(drive, { id: fileId, name: textValue(file.name), mime: textValue(file.mime),
+              size, offset: 0, driveId, session: optionalOriginalText(saved?.intakeSession) },
+            parent, identity, async patch => {
+              if (patch.session) await checkpoint({ intakeSession: patch.session });
+            }, async () => ({ offset: size, total: size }), bytes, offset);
+          };
+          let { offset } = await upload();
+          while (offset < size) {
+            const sourceOffset = Math.floor(offset / QUOTATION_INTAKE_CHUNK_SIZE) * QUOTATION_INTAKE_CHUNK_SIZE;
+            await checkpoint({ intakeReadOffset: sourceOffset });
+            const bytes = decryptQuotationChunk(fileId, sourceOffset, textValue(job?.intakeChunk),
+              Math.min(QUOTATION_INTAKE_CHUNK_SIZE, size - sourceOffset));
+            const previous = offset;
+            ({ offset } = await upload(bytes.subarray(offset - sourceOffset), offset));
+            if (offset <= previous || offset > size) throw Error("The originals upload made no progress.");
+          }
+        } else if (intake.folderId !== null && !savedOriginal) {
           if (intake.trashed === true || Date.parse(textValue(intake.expiresAt)) <= Date.now()) throw new InvalidQuotationOriginal();
           const source = textValue(intake.driveId);
           drive.verifyIdentity(await drive.get(source), textValue(intake.folderId),
@@ -275,6 +299,8 @@ export function quotationFileError(error: unknown) {
       ],
       P4503: [409, "This retry identity was used for different input."],
       P4551: [409, "An unfinished quotation upload exists. Check its status or cancel it before choosing different originals."],
+      P4553: [409, "Temporary quotation uploads are full for this MRF. Save or remove an uploaded offer before adding more."],
+      P4554: [409, "The upload position changed. Reselect the matching originals and try again."],
     };
     if (errors[error.code]) [status, message] = errors[error.code];
   }

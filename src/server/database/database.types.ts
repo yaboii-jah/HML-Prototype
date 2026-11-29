@@ -1652,6 +1652,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"quotation_intake_chunks": {
+                  Row: {
+                    "encrypted": string,"file_id": string,"offset_bytes": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "encrypted": string,"file_id": string,"offset_bytes": number
+                  }
+                  Update: {
+                    "encrypted"?: string,"file_id"?: string,"offset_bytes"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "quotation_intake_chunks_file_id_fkey"
+      columns: ["file_id"]
+isOneToOne: false
+      referencedRelation: "quotation_intake_files"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"quotation_intake_files": {
                   Row: {
                     "drive_id": string | null,"id": string,"intake_id": string,"lease": string | null,"lease_until": string | null,"mime": string,"name": string,"offset_bytes": number,"position": number,"session": string | null,"sha256": string,"size": number,"trashed": boolean,"uploaded": boolean
@@ -1674,14 +1694,14 @@ isOneToOne: false
                   ]
                 },"quotation_intakes": {
                   Row: {
-                    "actor": NonNullable<Json>,"archive_id": string,"batch_group": boolean,"cleanup_scheduled": boolean,"descriptors": NonNullable<Json>,"dispatch_after": string,"expires_at": string,"folder_id": string,"id": string,"lease": string | null,"lease_until": string | null,"owner_id": string,"proposal": Json | null,"quote_id": string | null,"quote_version": number | null,"reason": string | null,"request_id": string,"state": string,"verified": boolean,"quotation_intake_current": boolean | null
+                    "actor": NonNullable<Json>,"archive_id": string,"batch_group": boolean,"cleanup_scheduled": boolean,"descriptors": NonNullable<Json>,"dispatch_after": string,"expires_at": string,"folder_id": string | null,"id": string,"lease": string | null,"lease_until": string | null,"owner_id": string,"proposal": Json | null,"quote_id": string | null,"quote_version": number | null,"reason": string | null,"request_id": string,"state": string,"verified": boolean,"quotation_intake_current": boolean | null
                   }
                   ComputedFields: "quotation_intake_current"
                   Insert: {
-                    "actor": NonNullable<Json>,"archive_id": string,"batch_group"?: boolean,"cleanup_scheduled"?: boolean,"descriptors": NonNullable<Json>,"dispatch_after"?: string,"expires_at"?: string,"folder_id": string,"id": string,"lease"?: string | null,"lease_until"?: string | null,"owner_id": string,"proposal"?: Json | null,"quote_id"?: string | null,"quote_version"?: number | null,"reason"?: string | null,"request_id": string,"state"?: string,"verified"?: boolean
+                    "actor": NonNullable<Json>,"archive_id": string,"batch_group"?: boolean,"cleanup_scheduled"?: boolean,"descriptors": NonNullable<Json>,"dispatch_after"?: string,"expires_at"?: string,"folder_id"?: string | null,"id": string,"lease"?: string | null,"lease_until"?: string | null,"owner_id": string,"proposal"?: Json | null,"quote_id"?: string | null,"quote_version"?: number | null,"reason"?: string | null,"request_id": string,"state"?: string,"verified"?: boolean
                   }
                   Update: {
-                    "actor"?: NonNullable<Json>,"archive_id"?: string,"batch_group"?: boolean,"cleanup_scheduled"?: boolean,"descriptors"?: NonNullable<Json>,"dispatch_after"?: string,"expires_at"?: string,"folder_id"?: string,"id"?: string,"lease"?: string | null,"lease_until"?: string | null,"owner_id"?: string,"proposal"?: Json | null,"quote_id"?: string | null,"quote_version"?: number | null,"reason"?: string | null,"request_id"?: string,"state"?: string,"verified"?: boolean
+                    "actor"?: NonNullable<Json>,"archive_id"?: string,"batch_group"?: boolean,"cleanup_scheduled"?: boolean,"descriptors"?: NonNullable<Json>,"dispatch_after"?: string,"expires_at"?: string,"folder_id"?: string | null,"id"?: string,"lease"?: string | null,"lease_until"?: string | null,"owner_id"?: string,"proposal"?: Json | null,"quote_id"?: string | null,"quote_version"?: number | null,"reason"?: string | null,"request_id"?: string,"state"?: string,"verified"?: boolean
                   }
                   Relationships: [
                     {
