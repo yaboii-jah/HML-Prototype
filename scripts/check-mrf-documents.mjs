@@ -273,13 +273,13 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   await select('extraction-bundle.pdf', bundleBytes);
   const clickText = text => browser.run(`[...document.querySelectorAll('button')].find(b=>b.textContent===${JSON.stringify(text)})?.click()`);
   await clickText('Upload PDF');
-  await browser.wait("return [...document.querySelectorAll('button')].some(b=>b.textContent==='Extract and fill'&&!b.disabled)");
+  await browser.wait("return document.querySelector('.document-current')?.textContent.includes('extraction-bundle.pdf') && [...document.querySelectorAll('[aria-labelledby=mrf-extraction-heading] button')].some(b=>b.textContent==='Extract and fill'&&!b.disabled)");
   const sourceRevision = (await docState(extractionMrf)).revision;
   const extractionUrl = '/api/mrf-extraction?' + new URLSearchParams({ mrfId: extractionMrf, version: '1', attachmentRevision: sourceRevision });
   assert.equal((await http(extractionUrl, {}, '')).status, 401, 'Signed-out users cannot read suggestions');
   assert.equal((await http(extractionUrl, { headers: { Origin: 'https://example.invalid' } })).status, 403, 'Cross-origin requests cannot read suggestions');
   drive.gemini.failNext = true;
-  await clickText('Extract and fill');
+  await browser.run("[...document.querySelectorAll('[aria-labelledby=mrf-extraction-heading] button')].find(b=>b.textContent==='Extract and fill'&&!b.disabled).click()");
   await browser.wait("return document.body.innerText.includes('Extraction could not finish')");
   await clickText('Retry extraction');
   await browser.fill('input[name=requestedBy]', 'Manually entered while reading');

@@ -277,7 +277,7 @@ function DraftEditor({ latest: serverRecord, data }: { latest?: SavedMrf; data: 
         <InlineError message={fingerprintError} />
         {intakeAvailable && browserFile && selectedHash && !proof && !appliedExtraction && <BrowserMrfExtraction key={`${latest.version}:${selectedHash}`}
           file={browserFile} sha256={selectedHash} mrfId={latest.id} version={latest.version} projectName={project?.name ?? ""}
-          disabled={busy || uncertain || stale || conflict || projectChanged || workflowLocked} onPending={setBrowserPending}
+          disabled={busy || uncertain || stale || conflict || projectChanged || workflowLocked || filePending} onPending={setBrowserPending}
           onFill={(proposal, id) => {
             const next = fillMrfDraft(draft, proposal, id, () => crypto.randomUUID());
             if (!next.applied.rowIds.length && !Object.keys(next.applied.fields).length) return;
