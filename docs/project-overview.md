@@ -100,6 +100,7 @@ Issued-PO payment workflows provide Finance plans, shared Accounting drafts/proo
 ### Deliveries and Stock Transfers
 
 - Supplier-to-site, supplier-to-warehouse, warehouse-to-site and inter-project delivery paths.
+- The purchased-delivery register defaults to **All** with pending loads first for Logistics. **To register** shows one row per issued PO with unscheduled quantities and one per confirmed warehouse receipt with stock to forward. **Register delivery** opens the scheduling form for that PO or receipt. Partial schedules keep the balance in the queue, and cancellations release it. **Registered** shows saved loads with their delivery reference, project, PO, route, planned date and status. Other roles see their authorized saved loads.
 - Purchased delivery plans may split one issued PO across partial supplier loads and the site/warehouse routes. Logistics can schedule before Accounting clearance; each saved load reserves its PO quantities. Reasoned revisions/cancellation precede departure. Dispatch requires current clearance and records an actual Philippine departure time after scheduling, issuance and the applicable clearance. Invalid departures need external escalation. Assigned Site users see operational schedules without financial details. Implementation acceptance is tracked separately in the [tracker](progress-tracker.md).
 - Logistics scheduling and dispatch, receiving records, partial acceptance and shortage or damage reporting.
 - Generated receipts, signed evidence and separate Accounting document review.
