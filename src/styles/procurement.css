@@ -40,3 +40,8 @@ button.quote-source-main{width:100%;padding-right:42px;cursor:pointer}button.quo
 .comparison-alternatives { margin: 16px 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; }
 .comparison-alternatives .field { display: grid; gap: 6px; margin-top: 12px; }
 .comparison-alternatives select { width: 100%; min-width: 0; }
+
+#compare-and-award,
+#po-preparation {
+  scroll-margin-top: 80px;
+}

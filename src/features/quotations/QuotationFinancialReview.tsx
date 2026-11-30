@@ -641,14 +641,55 @@ function RevisionActions({
   );
 }
 
+export function quotationReviewIssues(
+  quote: QuotationDraft,
+  review = quote.financial?.review ?? emptyFinancialReview(quote.body),
+  issues = calculateQuotation(quote.body, reconcileFinancialRows(review, quote.body)).issues,
+) {
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  const readiness = [
+    ...quotationHeaderIssues(quote.body, today),
+    ...issues,
+  ];
+  if (!quote.checked)
+    readiness.push(
+      "Save and check the source data against verified originals.",
+    );
+  if (quote.groups.length)
+    readiness.push("Complete or explicitly cancel original-file changes.");
+  if (quote.family?.supplierActive === false) readiness.push("The supplier is inactive.");
+  const included = review.rows.filter((row) => row.role === "material");
+  const linked = included.filter(
+    (row) => quote.body.lines.find((line) => line.id === row.id)?.requestItemId,
+  );
+  if (!linked.length)
+    readiness.push("Match and confirm at least one material from the MRF.");
+  if (linked.some((row) => !quote.matches.includes(row.id)))
+    readiness.push(
+      "Confirm each linked material match for the current source and originals.",
+    );
+  if (!quote.financial?.checked)
+    readiness.push(
+      "Confirm the current saved financial review, including PHP treatment.",
+    );
+  return readiness;
+}
+
 export function QuotationFinancialReview({
   quote,
   view,
   sourceDirty,
+  onDirtyChange,
 }: {
   quote: QuotationDraft;
   view: QuotationsView;
   sourceDirty: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [basis, setBasis] = useState(quote);
   const [review, setReview] = useState<FinancialReview>(
@@ -665,6 +706,7 @@ export function QuotationFinancialReview({
   const dirty =
     JSON.stringify(review) !==
     JSON.stringify(basis.financial?.review || emptyFinancialReview(basis.body));
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
   const stale =
     basis.contentVersion !== quote.contentVersion ||
     basis.state !== quote.state ||
@@ -674,37 +716,7 @@ export function QuotationFinancialReview({
     quote.body,
     reconcileFinancialRows(review, quote.body),
   );
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Manila",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-  const readiness = [
-    ...quotationHeaderIssues(quote.body, today),
-    ...calculation.issues,
-  ];
-  if (!quote.checked)
-    readiness.push(
-      "Save and check the source data against verified originals.",
-    );
-  if (quote.groups.length)
-    readiness.push("Complete or explicitly cancel original-file changes.");
-  if (family?.supplierActive === false) readiness.push("The supplier is inactive.");
-  const included = review.rows.filter((row) => row.role === "material");
-  const linked = included.filter(
-    (row) => quote.body.lines.find((line) => line.id === row.id)?.requestItemId,
-  );
-  if (!linked.length)
-    readiness.push("Match and confirm at least one material from the MRF.");
-  if (linked.some((row) => !quote.matches.includes(row.id)))
-    readiness.push(
-      "Confirm each linked material match for the current source and originals.",
-    );
-  if (!financial?.checked)
-    readiness.push(
-      "Confirm the current saved financial review, including PHP treatment.",
-    );
+  const readiness = quotationReviewIssues(quote, review, calculation.issues);
   if (dirty) readiness.push("Save your financial review changes.");
   if (sourceDirty)
     readiness.push(

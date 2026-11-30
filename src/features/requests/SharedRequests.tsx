@@ -65,14 +65,30 @@ function DraftSummary({ draft, projectId, data }: { draft: MrfDraft; projectId: 
 }
 function RequestDetail({ saved, data, lifecycle }: { saved: SavedMrf; data: RequestView; lifecycle: MonitoringView<"lifecycle"> | null }) {
   const [filePending, setFilePending] = useState(false);
+  const purchasingHref = `/requests/${saved.id}/purchasing`;
   return <><Link className="back-link" href="/requests">Back to material requests</Link><PageHeader title={saved.ref} description={mrfStatusLabel(saved)} actions={data.role === "Site Personnel" && mrfEditable(saved) && <Link className="button primary" href={`/requests/${saved.id}/edit`}>Edit draft</Link>} />
+    {data.role === "Procurement" && (
+      <nav className="panel" aria-labelledby="procurement-heading">
+        <h2 id="procurement-heading">Procurement</h2>
+        <div className="button-row">
+          <Link className="button secondary" href={`/stock-transfers/source/${saved.id}`} prefetch={false}>Check site stock</Link>
+          <Link className="button secondary" href={`/requests/${saved.id}/quotes`} prefetch={false}>Upload &amp; review</Link>
+          <Link className="button secondary" href={`${purchasingHref}#compare-and-award`} prefetch={false}>Compare &amp; award</Link>
+          <Link className="button secondary" href={`${purchasingHref}#po-preparation`} prefetch={false}>PO preparation</Link>
+        </div>
+      </nav>
+    )}
     <section className="panel"><h2>Request details</h2><DraftSummary draft={saved.draft} projectId={saved.projectId} data={saved.submitted ? { ...data, projects: data.projects.map(project => project.id === saved.projectId ? { ...project, name: saved.submitted!.projectName } : project) } : data} /></section>
     <RequestLifecycle key={saved.id} target={saved.id} initial={lifecycle} />
     <section className="panel"><h2>Recorded responsibility</h2><p>Created by {saved.creatorName} · <time dateTime={saved.createdAt}>{new Date(saved.createdAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</time></p><p>Latest editor: {saved.updaterName} · <time dateTime={saved.updatedAt}>{new Date(saved.updatedAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</time></p><p className="muted">Printed signatory names do not establish approval or submission.</p></section>
     <MrfDocuments mrfId={saved.id} editable={data.role === "Site Personnel" && mrfEditable(saved)} archiveManager={data.role === "Project Manager"} onPendingFile={setFilePending} />
     <MrfReview saved={saved} role={data.role} disabled={filePending} />
-    {data.role !== "Site Personnel" && <Link className="button secondary" href={`/requests/${saved.id}/quotes`}>Supplier quotations</Link>}
-    {data.role !== "Site Personnel" && <Link className="button secondary" href={`/requests/${saved.id}/purchasing`}>Comparisons and purchasing</Link>}
+    {data.role !== "Site Personnel" && data.role !== "Procurement" && (
+      <>
+        <Link className="button secondary" href={`/requests/${saved.id}/quotes`}>Supplier quotations</Link>
+        <Link className="button secondary" href={purchasingHref}>Comparisons and purchasing</Link>
+      </>
+    )}
     <p className="muted">{availability}</p></>;
 }
 

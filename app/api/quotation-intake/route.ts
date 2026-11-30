@@ -1,5 +1,5 @@
 import { documentActor, documentError, DocumentHttpError, privateDocumentRead, readDocumentBytes, sameOrigin } from "@/src/server/documents/access";
-import { quotationIntakeCommand } from "@/src/server/quotations/intake";
+import { listQuotationIntakes, quotationIntakeCommand } from "@/src/server/quotations/intake";
 import { quotationFileError } from "@/src/server/quotations/files";
 
 export const runtime = "nodejs";
@@ -9,8 +9,12 @@ export async function GET(request: Request) {
   try {
     privateDocumentRead(request);
     const actor = await documentActor();
-    const mrfId = new URL(request.url).searchParams.get("mrfId");
-    return Response.json(await quotationIntakeCommand({ type: "status", mrfId }, actor), { headers });
+    const query = new URL(request.url).searchParams;
+    const mrfId = query.get("mrfId");
+    const result = query.get("list") === "1"
+      ? await listQuotationIntakes(mrfId, actor)
+      : await quotationIntakeCommand({ type: "status", mrfId, intakeId: query.get("intakeId") ?? undefined }, actor);
+    return Response.json(result, { headers });
   } catch (error) { return quotationFileError(error); }
 }
 

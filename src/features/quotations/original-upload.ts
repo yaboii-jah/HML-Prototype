@@ -1,4 +1,5 @@
 import { QUOTE_CHUNK_SIZE, type QuoteFile } from "@/src/domain/quotations/drafts";
+import { QUOTATION_INTAKE_CHUNK_SIZE } from "@/src/domain/quotations/intake";
 
 export async function responseJson(response: Response) {
   const value = await response.json();
@@ -24,9 +25,10 @@ export async function uploadQuotationFiles(
       const offset = state.offset;
       if (!Number.isSafeInteger(offset) || offset < 0 || offset >= match.file.size) throw Error("Invalid confirmed upload position.");
       onProgress(`${upload.name} · ${offset.toLocaleString()} / ${upload.size.toLocaleString()} bytes`);
+      const chunkSize = state.chunkSize === QUOTATION_INTAKE_CHUNK_SIZE ? QUOTATION_INTAKE_CHUNK_SIZE : QUOTE_CHUNK_SIZE;
       try {
         state = await responseJson(await fetch(`${url}?offset=${offset}`, { method: "PUT", headers: { "Content-Type": "application/octet-stream" },
-          body: match.file.slice(offset, offset + QUOTE_CHUNK_SIZE) }));
+          body: match.file.slice(offset, offset + chunkSize) }));
       } catch (error) {
         const recovered = await check();
         if (recovered.offset === offset && !recovered.complete && !recovered.validating) throw error;
