@@ -5,7 +5,7 @@ import { Field, InlineError } from "@/src/components/ui/Primitives";
 import { QUOTE_MIMES } from "@/src/domain/quotations/drafts";
 import { parseIntakeStatus, type QuotationIntakeStatus } from "@/src/domain/quotations/intake";
 import { fingerprint, responseJson, uploadQuotationFiles } from "./original-upload";
-import { quotationIntakeAction } from "./QuotationIntake";
+import { quotationIntakeAction } from "./quotation-intake-client";
 
 type Group = { id: string; files: File[] };
 const active = (status?: QuotationIntakeStatus) => status?.state === "pending" || status?.state === "running";
@@ -167,7 +167,7 @@ export function QuotationBatchIntake({ mrfId, editable, review, savedIds }: {
             <InlineError message={errors[id] ?? ""} />
             {editable && enabled && (!status || (status.state === "open" && status.files.some(file => !file.uploaded))) &&
               <Field label={status ? "Reselect matching originals" : "Choose files for this offer"}>
-                <input type="file" accept={accept} multiple disabled={busy} onChange={event => {
+                <input name="offer-originals" type="file" accept={accept} multiple disabled={busy} onChange={event => {
                   const files = Array.from(event.target.files ?? []);
                   setGroups(list => [...list.filter(item => item.id !== id), { id, files }]);
                 }} />

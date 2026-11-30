@@ -30,8 +30,7 @@ import {
 import { record } from "@/src/domain/projects/projects";
 import { QuotationOriginals } from "./QuotationOriginals";
 import { QuotationExtraction, QuotationExtractionNotes } from "./QuotationExtraction";
-import { QuotationIntake, quotationIntakeAction } from "./QuotationIntake";
-import { quotedSupplierFields, type QuotationIntakeStatus, type QuotedSupplier } from "@/src/domain/quotations/intake";
+import { quotedSupplierFields, type QuotationIntakeStatus } from "@/src/domain/quotations/intake";
 import { fillQuotation, undoQuotationFill, type QuoteExtractionProposal } from "@/src/domain/quotations/extraction";
 import { QuotationFinancialReview, quotationReviewIssues } from "./QuotationFinancialReview";
 import { QuotationBatchIntake } from "./QuotationBatchIntake";
@@ -242,46 +241,22 @@ function NewQuotation({
   const [supplierId, setSupplierId] = useState(initialIntake ? quoteOnly : "");
   const [typedDetails, setTypedDetails] = useState(() => ({ ...emptyQuoteBody(), ...initialIntake?.supplier }));
   const [useTypedDetails, setUseTypedDetails] = useState(false);
-  const [intake, setIntake] = useState<QuotationIntakeStatus | null>(initialIntake ?? null);
-  const [intakeBusy, setIntakeBusy] = useState(false);
-  const [intakeError, setIntakeError] = useState("");
+  const intake = initialIntake;
   const [existingQuote, setExistingQuote] = useState<string | null>(null);
   const [pendingIntakeSave, setPendingIntakeSave] = useState<IntakeSave | null>(null);
-  const editedSupplier = useRef(new Set<HeaderKey>());
   const operation = useQuoteOperation(),
     router = useRouter();
   const manual = supplierId === quoteOnly;
   const intakeId = intake?.id;
   const reviewSupplier = manual || useTypedDetails || !!intakeId;
   const canSaveIntake = !intakeId || (intake.verified && ["ready", "unusable", "failed"].includes(intake.state));
-  const busy = intakeBusy || operation.busy;
+  const busy = operation.busy;
   const locked = busy || !!pendingIntakeSave;
   const typedName = normalizeSupplierName(typedDetails.supplierName);
   const changeSupplier = (key: HeaderKey, value: string) => {
-    editedSupplier.current.add(key);
     setTypedDetails(current => ({ ...current, [key]: value }));
   };
-  const fillSupplier = (values: QuotedSupplier) => {
-    const fields = quotedSupplierFields.filter(key => !editedSupplier.current.has(key));
-    setTypedDetails(current => {
-      const next = { ...current };
-      for (const field of fields) if (!current[field].trim()) next[field] = values[field];
-      return next;
-    });
-  };
-  const dismiss = async () => {
-    if (locked) return;
-    if (!initialIntake && intakeId && view.request) {
-      setIntakeBusy(true);
-      try { await quotationIntakeAction(view.request.id, { type: "cancel", intakeId }); }
-      catch (error) {
-        setIntakeError(error instanceof Error ? error.message : "Retry cancelling the quotation upload.");
-        setIntakeBusy(false);
-        return;
-      }
-    }
-    close();
-  };
+  const dismiss = () => { if (!locked) close(); };
   const matchesName = (name: string) => {
     const normalized = normalizeSupplierName(name);
     return !!typedName && !!normalized &&
@@ -333,7 +308,7 @@ function NewQuotation({
   return (
     <RecordModal
       open
-      title="Create quotation draft"
+      title={initialIntake ? "Review quotation" : "Enter quotation manually"}
       onClose={() => void dismiss()}
     >
       <form className="form-stack" onSubmit={create}>
@@ -379,10 +354,6 @@ function NewQuotation({
           </select>
         </Field>
         {initialIntake && <p>Originals: {initialIntake.files.map(file => file.name).join(", ")}</p>}
-        {!initialIntake && (manual || intakeId) && view.request?.procurementReady && (
-          <QuotationIntake mrfId={view.request.id} status={intake} disabled={operation.busy || !!pendingIntakeSave}
-            onStatus={setIntake} onBusy={setIntakeBusy} onFill={fillSupplier} />
-        )}
         {reviewSupplier && (
           <>
             <Field label={HEADER_FIELDS.supplierName}>
@@ -460,7 +431,6 @@ function NewQuotation({
           Add to supplier directory
         </a>
         <InlineError message={operation.error} />
-        <InlineError message={intakeError} />
         {existingQuote && <p role="status">A quotation for this supplier already exists. {" "}
           <Link href={`/requests/${view.request?.id}/quotes/${existingQuote}`} onClick={close}>Open the existing quotation</Link>
         </p>}
@@ -1243,7 +1213,7 @@ export function QuotationDraftWorkspace({
               disabled={!hydrated || !data.request?.procurementReady}
               onClick={() => setCreate(true)}
             >
-              Create quotation draft
+              Enter quotation manually
             </button>
           )
         }

@@ -14,6 +14,10 @@
 
 ## In Progress
 
+- The quotation workspace now labels manual entry **Enter quotation manually** and starts new AI extraction from **Quotation originals**. The signed-in walkthrough remains pending.
+
+- On 2026-11-29, the MRF detail gained four Procurement links for stock sourcing, quotation review, comparison and awards, and PO preparation. Standard local verification passed, including all 500 tests and the production build. The signed-in local walkthrough is pending. Route UI and status summaries are deferred to Step 6. The Step 5 quotation extraction review remains open.
+
 - The user confirmed that the first MRF draft save opens the editor at Supporting PDF. The follow-up implements early project correction and browser-first extraction using temporary encrypted database chunks. The existing mapped project Drive folder receives the PDF on submission. The Site Personnel walkthrough and hosted Staging migration remain pending.
 
 - On 2026-11-25, Unit 5.3 at `6c198e9` passed local verification with 500 tests, the public browser check, [four-job CI](https://github.com/yaboii-jah/HML-Prototype/actions/runs/45643213382), and [disposable SQL, generated types and signed-in desktop/mobile checks](https://github.com/yaboii-jah/HML-Prototype/actions/runs/45643213642/attempts/2). Live Gemini `gemini-3.5-flash-lite` passed a mixed PDF/WebP group and a separate 100-page, 44 MiB group. Staging applied only `20261125063053_quotation_extraction.sql`, with extraction disabled by default and an empty job table. Full parity passed, retained records and access matched, and no email was sent. [PR #60](https://github.com/yaboii-jah/HML-Prototype/pull/60) awaits the user's hands-on Procurement review. The Vercel preview still fails at the existing Node version mismatch.

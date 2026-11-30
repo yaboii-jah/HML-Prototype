@@ -108,7 +108,7 @@ async function checkCapture({
     }),
   ).supplierId;
   await browser.navigate(`/requests/${mrf}/quotes`);
-  await click(browser, "Create quotation draft");
+  await click(browser, "Enter quotation manually");
   await browser.wait(
     "return !!document.querySelector('select[name=supplierId]')",
   );
@@ -122,7 +122,7 @@ async function checkCapture({
   const quote = await browser.run("return document.querySelector('[data-active-quotation-id]').dataset.activeQuotationId");
   const path = `/requests/${mrf}/quotes/${quote}`;
   await browser.navigate(`/requests/${mrf}/quotes`);
-  await click(browser, "Create quotation draft");
+  await click(browser, "Enter quotation manually");
   await browser.run(
     "const el=document.querySelector('select[name=supplierId]');el.value='quote-only';el.dispatchEvent(new Event('change',{bubbles:true}));",
   );
@@ -452,14 +452,14 @@ async function checkIntake({ browser, drive, client, buyer, sql, mrf, click, sav
     const prior = Number(await linked()), providerCalls = drive.gemini.inputs.length;
     const driveCount = drive.files.size;
     await browser.navigate(`/requests/${mrf}/quotes`);
-    await click(browser, 'Create quotation draft');
-    await browser.run("const field=document.querySelector('dialog select[name=supplierId]');field.value='quote-only';field.dispatchEvent(new Event('change',{bubbles:true}));");
-    const upload = 'dialog input[name=intake-originals]';
+    await click(browser, 'Add offer group');
+    const upload = 'input[name=offer-originals]';
     await browser.wait(`return !!document.querySelector(${JSON.stringify(upload)})`);
-    assert.equal(await browser.run("return document.querySelector('dialog input[name=supplierName]').value"), '');
     await browser.run(`const dt=new DataTransfer();${originals.map(file => `dt.items.add(new File([Uint8Array.from(atob('${file.bytes.toString('base64')}'),c=>c.charCodeAt(0))],${JSON.stringify(file.name)},{type:${JSON.stringify(file.mime)}}));`).join('')}const input=document.querySelector(${JSON.stringify(upload)});input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));`);
     assert.equal(drive.files.size, driveCount, 'Selecting files leaves Drive untouched');
-    await click(browser, 'Extract and fill');
+    await click(browser, 'Extract all');
+    await browser.wait("return [...document.querySelectorAll('button')].some(button=>button.textContent==='Review quotation')", 60000);
+    await click(browser, 'Review quotation');
     await browser.wait("return document.querySelector('dialog input[name=supplierName]')?.value==='Printed Quotation Supplier'", 60000);
     assert.equal(Number(await linked()), prior, 'Extracting supplier details never links an MRF');
     assert.equal(drive.gemini.inputs.length, providerCalls + 1);

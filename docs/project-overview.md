@@ -68,6 +68,8 @@ Roles describe responsibilities; the server must still authorize each record and
 
 ### Sourcing and Procurement
 
+Use **Enter quotation manually** for manual capture, or add offer groups in **Quotation originals** and choose **Extract all** for AI-assisted capture.
+
 - Stock checks across projects, material specification confirmation where needed and source-release approval.
 - Company-wide supplier directory: Procurement maintains structured profiles and active/inactive status; non-Site roles read profiles and history. Name is required; contact details/TIN and an informational accreditation note are optional. Names remain unique across inactive records; deactivation/reactivation retains reasons and history. Later supplier selection excludes inactive records without rewriting existing purchasing snapshots.
 - Reviewed quotations, comparative bids, supplier awards and split material allocations.

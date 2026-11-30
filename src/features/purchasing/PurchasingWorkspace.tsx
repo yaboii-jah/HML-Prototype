@@ -491,7 +491,7 @@ export function PurchasingWorkspace({
       )}
       {!poId && (
         <>
-          <section className="panel">
+          <section className="panel" id="compare-and-award">
             <h2>Demand and current offers</h2>
             {editable && <Link className="button secondary" href={`/stock-transfers/source/${request.id}`}>Source project stock</Link>}
             <p className="helper-note">
@@ -777,6 +777,12 @@ export function PurchasingWorkspace({
             </section>
           )}
         </>
+      )}
+      {!poId && (
+        <section className="panel" id="po-preparation" aria-labelledby="po-preparation-heading">
+          <h2 id="po-preparation-heading">PO preparation</h2>
+          {view.records.length === 0 && <p>No supplier awards or purchase orders yet.</p>}
+        </section>
       )}
       {(poId ? (selectedPo ? [selectedPo] : []) : view.records).map(
         (record) => (
