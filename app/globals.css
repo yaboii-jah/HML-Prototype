@@ -1,3 +1,4 @@
+@import "tailwindcss/theme.css" layer(theme);
 @import "../src/styles/tokens.css";
 @import "../src/styles/requests.css";
 @import "../src/styles/layout.css";
@@ -26,6 +27,7 @@
 @import "../src/styles/projects.css";
 @import "../src/styles/suppliers.css";
 @import "../src/styles/quotation-capture.css";
+@import "../src/styles/mrf-walkthrough.css";
 /* Foundation connection feedback uses the existing application controls. */
 .foundation-status {
   display: flex;

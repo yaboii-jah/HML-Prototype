@@ -37,12 +37,13 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   const form = { scopeId: scope, requestDate: '2026-11-03', sourceRef: '', requestedBy: 'Printed requester', approvedBy: 'Printed approver', purchaser: 'Printed buyer', financeOfficer: 'Printed finance', specialInstructions: '',
     items: [{ id: randomUUID(), name: 'Exact material', quantity: '12.125', unit: 'pc', neededDate: '2026-11-04', location: 'Site', purpose: '', remarks: '' }] };
   const mrf = ok(await client.rpc('request_command', { actor: siteActor, command: { type: 'createDraft', requestId: randomUUID(), projectId: project, draft: form } })).record.id;
-  await browser.navigate(`/requests/${mrf}/edit`); await second.navigate(`/requests/${mrf}`);
-  await browser.wait("return !!document.querySelector('.mrf-documents input[type=file]')&&!document.querySelector('.mrf-documents fieldset').disabled");
-  await browser.run(`const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob('${bytes.toString('base64')}'),c=>c.charCodeAt(0))],'review.pdf',{type:'application/pdf'}));const input=document.querySelector('.mrf-documents input[type=file]');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));`);
-  await click(browser, 'Upload PDF');
-  await second.wait("return document.querySelector('.document-current')?.textContent.includes('review.pdf')");
+  await browser.navigate(`/requests/${mrf}/edit`); await second.navigate(`/requests/${mrf}/edit`);
   await fill(browser, 'input[name=sourceRef]', 'Preserved across submission');
+  await second.wait("return document.querySelector('.mrf-documents input[type=file]')?.checkVisibility()");
+  await second.run(`const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob('${bytes.toString('base64')}'),c=>c.charCodeAt(0))],'review.pdf',{type:'application/pdf'}));const input=document.querySelector('.mrf-documents input[type=file]');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));`);
+  await click(second, 'Next');
+  await second.wait("return document.querySelector('[aria-current=step]')?.textContent.includes('Materials')");
+  await second.click('.request-wizard-actions button.primary');
   await second.wait("return [...document.querySelectorAll('button')].some(b=>b.textContent==='Save and submit'&&!b.disabled)");
   await click(second, 'Save and submit');
   await browser.wait("return document.querySelector('input[name=sourceRef]')?.closest('fieldset').disabled&&document.body.innerText.includes('This request is locked')");
@@ -53,6 +54,8 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   await click(second, 'Return for changes');
   await browser.wait("return document.body.innerText.includes('Returned')&&!document.querySelector('input[name=sourceRef]').closest('fieldset').disabled");
   await click(browser, 'I reviewed the latest MRF; keep my draft');
+  await browser.click('.request-wizard-actions button.primary');
+  await browser.click('.request-wizard-actions button.primary');
   await click(browser, 'I reviewed the current request');
   await click(browser, 'Save and submit');
   await browser.wait(`return location.pathname==='/requests/${mrf}'`);
@@ -108,6 +111,8 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   assert.equal((await current(mrf)).procurementReady, false);
   await browser.navigate(`/requests/${mrf}/edit`);
   await fill(browser, 'input[name=sourceRef]', 'Corrected requirement');
+  await browser.click('.request-wizard-actions button.primary');
+  await browser.click('.request-wizard-actions button.primary');
   await click(browser, 'Save and submit');
   await browser.wait(`return location.pathname==='/requests/${mrf}'`);
   await logout(second); await login(second, manager); await second.navigate(`/requests/${mrf}`);

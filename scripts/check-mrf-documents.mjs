@@ -18,7 +18,7 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
     throw Error('Document runtime check timed out: ' + label);
   };
   const readSql = async query => JSON.parse((await sql(query)).output.trim());
-  const docState = mrf => readSql(`select coalesce(jsonb_build_object('revision',s.revision::text,'current',s.current_document),'{}') from private.request_document_state s where request_id='${mrf}';`);
+  const docState = mrf => readSql(`select jsonb_build_object('revision',coalesce(s.revision,1)::text,'current',s.current_document) from (select 1) initial left join private.request_document_state s on s.request_id='${mrf}';`);
   await login(browser, administrator);
   const adminActor = await actor(browser), projectOperation = randomUUID();
   const project = ok(await client.rpc('project_command', { actor: adminActor, command: { type: 'createProject', requestId: projectOperation, name: 'Documents runtime ' + projectOperation, location: 'CI', code: 'D-' + projectOperation.slice(0, 8).toUpperCase(), budget: '0' } })).projectId;
@@ -97,49 +97,18 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   const mrf = ok(await client.rpc('request_command', { actor: siteActor, command: { type: 'createDraft', requestId: randomUUID(), projectId: project, draft } })).record.id;
   const filePrefix = '/api/mrf-documents/files/';
   const fileReads = browser.watchRequests(filePrefix), colleagueReads = second.watchRequests(filePrefix);
-  await browser.navigate(`/requests/${mrf}/edit`); await second.navigate(`/requests/${mrf}`);
+  await browser.navigate(`/requests/${mrf}/edit?autofill=1`); await second.navigate(`/requests/${mrf}`);
   await browser.fill('input[name=sourceRef]', 'Unsaved details survive file actions');
-  await browser.wait("return !!document.querySelector('.mrf-documents input[type=file]')&&!document.querySelector('.mrf-documents fieldset').disabled");
   const pdf = await PDFDocument.create(); pdf.addPage([400, 500]); const bytes = Buffer.from(await pdf.save());
-  const select = async (name, data) => browser.run(`const bytes=Uint8Array.from(atob('${data.toString('base64')}'),c=>c.charCodeAt(0));const dt=new DataTransfer();dt.items.add(new File([bytes],${JSON.stringify(name)},{type:'application/pdf'}));const input=document.querySelector('.mrf-documents input[type=file]');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));`);
-  await select('shared.pdf', bytes);
-  await browser.run("[...document.querySelectorAll('.mrf-documents button')].find(b=>b.textContent==='Upload PDF').click()");
-  await browser.wait("return document.querySelector('.document-current')?.textContent.includes('shared.pdf')");
-  await second.wait("return document.querySelector('.document-current')?.textContent.includes('shared.pdf')");
-  await browser.wait("return document.querySelector('.mrf-documents input[type=file]')?.files.length===0");
-  assert.equal(await browser.run("return document.querySelector('.mrf-documents input[type=file]').files.length"), 0, 'Successful upload clears native file selection');
-  assert.equal(await browser.run("return document.querySelector('input[name=sourceRef]').value"), 'Unsaved details survive file actions');
-  assert.equal((await sql(`select version from public.material_requests where id='${mrf}';`)).output.trim(), '1', 'File save left draft version alone');
-  const current = (await docState(mrf)).current, cookies = await cookie(browser);
-  assert.deepEqual(fileReads, [], 'Uploading does not open or download PDF bytes');
-  assert.deepEqual(colleagueReads, [], 'Live attachment refresh does not open PDF bytes');
-  const original = [...drive.files.values()].find(file => file.appProperties?.hmlUploadId === current);
-  const originalsFolder = drive.files.get(original.parents[0]);
-  const supportingFolder = drive.files.get(originalsFolder.parents[0]);
-  const requestFolder = drive.files.get(supportingFolder.parents[0]);
-  assert.equal(originalsFolder.name, 'Originals');
-  assert.equal(supportingFolder.name, 'Supporting Documents');
-  assert.equal(requestFolder.appProperties.hmlRequestId, mrf);
-  assert.deepEqual(requestFolder.parents, [originalMapping.folder]);
+  const cookies = await cookie(browser);
   const http = (path, init = {}, overrideCookie = cookies) => fetch(base + path, { ...init, headers: { Cookie: overrideCookie, Origin: base, ...init.headers }, signal: AbortSignal.timeout(30000) });
-  const file = await http('/api/mrf-documents/files/' + current);
-  assert.equal(file.status, 200); assert.match(file.headers.get('cache-control'), /private.*no-store/);
-  assert.equal(createHash('sha256').update(Buffer.from(await file.arrayBuffer())).digest('hex'), createHash('sha256').update(bytes).digest('hex'));
-  const range = await http('/api/mrf-documents/files/' + current, { headers: { Range: 'bytes=0-4' } });
-  assert.equal(range.status, 206); assert.equal(await range.text(), '%PDF-');
-  assert.equal((await http('/api/mrf-documents/files/' + current, { headers: { Range: 'bytes=999999999-' } })).status, 416);
-  assert.equal((await http('/api/mrf-documents/files/' + current, {}, '')).status, 401);
-  const download = await http(filePrefix + current + '?download=1');
-  assert.match(download.headers.get('content-disposition'), /^attachment;.*filename\*=UTF-8''shared\.pdf$/);
-  assert.deepEqual(Buffer.from(await download.arrayBuffer()), bytes);
-  assert.equal((await http('/api/mrf-documents?mrfId=' + mrf, { headers: { Origin: 'https://example.invalid' } })).status, 403);
-  const post = async command => {
-    const response = await http('/api/mrf-documents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ operationId: randomUUID(), mrfId: mrf, ...command }) });
+  const post = async (command, target = mrf) => {
+    const response = await http('/api/mrf-documents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ operationId: randomUUID(), mrfId: target, ...command }) });
     const body = await response.json(); assert.equal(response.status, 200, JSON.stringify(body)); return body;
   };
-  const uploadBytes = async (name, content, lostFinal = false) => {
-    const state = await docState(mrf), sha256 = createHash('sha256').update(content).digest('hex');
-    const { uploadId } = await post({ type: 'startUpload', expectedRevision: state.revision, name, size: content.length, sha256 });
+  const uploadBytes = async (name, content, lostFinal = false, target = mrf) => {
+    const state = await docState(target), sha256 = createHash('sha256').update(content).digest('hex');
+    const { uploadId } = await post({ type: 'startUpload', expectedRevision: state.revision, name, size: content.length, sha256 }, target);
     const path = '/api/mrf-documents/uploads/' + uploadId;
     assert.equal((await http(path, { method: 'POST' })).status, 200);
     let offset = 0;
@@ -154,15 +123,44 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
       offset += chunk.length;
       if (offset < content.length) {
         // A different browser/session explicitly resumes the matching file, with no persisted browser bytes.
-        const same = await post({ type: 'resumeUpload', uploadId, size: String(content.length), sha256 }); assert.equal(same.uploadId, uploadId);
+        const same = await post({ type: 'resumeUpload', uploadId, size: String(content.length), sha256 }, target); assert.equal(same.uploadId, uploadId);
       }
     }
     return uploadId;
   };
+  const select = async (name, data) => browser.run(`const bytes=Uint8Array.from(atob('${data.toString('base64')}'),c=>c.charCodeAt(0));const dt=new DataTransfer();dt.items.add(new File([bytes],${JSON.stringify(name)},{type:'application/pdf'}));const input=document.querySelector('.mrf-documents input[type=file]');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));`);
+  await uploadBytes('shared.pdf', bytes);
+  await browser.wait("return document.querySelector('.document-current')?.textContent.includes('shared.pdf')");
+  await second.wait("return document.querySelector('.document-current')?.textContent.includes('shared.pdf')");
+  assert.equal(await browser.run("return document.querySelector('input[name=sourceRef]').value"), 'Unsaved details survive file actions');
+  assert.equal((await sql(`select version from public.material_requests where id='${mrf}';`)).output.trim(), '1', 'File save left draft version alone');
+  const current = (await docState(mrf)).current;
+  assert.deepEqual(fileReads, [], 'Uploading does not open or download PDF bytes');
+  assert.deepEqual(colleagueReads, [], 'Live attachment refresh does not open PDF bytes');
+  const original = [...drive.files.values()].find(file => file.appProperties?.hmlUploadId === current);
+  const originalsFolder = drive.files.get(original.parents[0]);
+  const supportingFolder = drive.files.get(originalsFolder.parents[0]);
+  const requestFolder = drive.files.get(supportingFolder.parents[0]);
+  assert.equal(originalsFolder.name, 'Originals');
+  assert.equal(supportingFolder.name, 'Supporting Documents');
+  assert.equal(requestFolder.appProperties.hmlRequestId, mrf);
+  assert.deepEqual(requestFolder.parents, [originalMapping.folder]);
+  const file = await http('/api/mrf-documents/files/' + current);
+  assert.equal(file.status, 200); assert.match(file.headers.get('cache-control'), /private.*no-store/);
+  assert.equal(createHash('sha256').update(Buffer.from(await file.arrayBuffer())).digest('hex'), createHash('sha256').update(bytes).digest('hex'));
+  const range = await http('/api/mrf-documents/files/' + current, { headers: { Range: 'bytes=0-4' } });
+  assert.equal(range.status, 206); assert.equal(await range.text(), '%PDF-');
+  assert.equal((await http('/api/mrf-documents/files/' + current, { headers: { Range: 'bytes=999999999-' } })).status, 416);
+  assert.equal((await http('/api/mrf-documents/files/' + current, {}, '')).status, 401);
+  const download = await http(filePrefix + current + '?download=1');
+  assert.match(download.headers.get('content-disposition'), /^attachment;.*filename\*=UTF-8''shared\.pdf$/);
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), bytes);
+  assert.equal((await http('/api/mrf-documents?mrfId=' + mrf, { headers: { Origin: 'https://example.invalid' } })).status, 403);
   await uploadBytes('corrupt.pdf', Buffer.from('%PDF- this is corrupt\n%%EOF'));
   await until(async () => (await sql(`select count(*) from private.document_jobs where project_id='${project}' and kind='validate' and state='failed';`)).output.trim() === '1', 'corrupt PDF rejected');
   assert.equal((await docState(mrf)).current, current, 'Invalid replacement retained current PDF');
-  await second.wait("return !!document.querySelector('.mrf-documents input[type=file]')");
+  await second.navigate(`/requests/${mrf}/edit?step=details`);
+  await second.wait("return document.querySelector('.mrf-documents input[type=file]')?.checkVisibility()");
   await second.run(`const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob('${bytes.toString('base64')}'),c=>c.charCodeAt(0))],'kept-local.pdf',{type:'application/pdf'}));const input=document.querySelector('.mrf-documents input[type=file]');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));`);
   const large = await PDFDocument.create(); large.addPage(); await large.attach(randomBytes(3 * 1024 * 1024 + 100), 'synthetic.bin');
   const largeBytes = Buffer.from(await large.save()), resumed = await uploadBytes('resumed.pdf', largeBytes, true);
@@ -170,10 +168,9 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   assert.equal([...drive.files.values()].filter(file => file.appProperties?.hmlUploadId === resumed).length, 1, 'Retry created one provider file');
   await browser.wait("return document.querySelector('.document-current')?.textContent.includes('resumed.pdf')");
   assert.deepEqual(fileReads, [], 'Replacing an attachment does not open PDF bytes');
-  await second.wait("return document.body.innerText.includes('The shared attachment changed after you selected this PDF')");
-  assert.equal(await second.run("return document.querySelector('.mrf-documents .primary').disabled"), true, 'File conflict requires explicit review');
+  await second.wait("return document.body.innerText.includes('The shared attachment changed.')");
   await second.run("[...document.querySelectorAll('button')].find(b=>b.textContent.includes('I reviewed the current attachment')).click()");
-  assert.equal(await second.run("return document.querySelector('.mrf-documents .primary').disabled"), false);
+  await second.wait("return !document.body.innerText.includes('The shared attachment changed.')");
   assert.equal(await browser.run("return document.querySelector('input[name=sourceRef]').value"), 'Unsaved details survive file actions');
   for (const width of [1440, 375]) {
     await browser.call('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: width === 375 });
@@ -241,9 +238,8 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   const retainedSource = await http(filePrefix + resumed);
   assert.equal(retainedSource.status, 200, 'Retained source remains readable at its original mapping');
   assert.deepEqual(Buffer.from(await retainedSource.arrayBuffer()), largeBytes);
-  // Avoid discarding an unsaved input through an unattended native dialog.
-  await browser.run("Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(document.querySelector('input[name=sourceRef]'),'');document.querySelector('input[name=sourceRef]').dispatchEvent(new Event('input',{bubbles:true}));");
-  await browser.run("[...document.querySelectorAll('button')].find(b=>b.textContent==='Save draft')?.click()");
+  // The archive fixture has made this request read-only. Discard the intentionally unsaved input via Cancel.
+  await browser.run(`const confirm=window.confirm;try{window.confirm=()=>true;document.querySelector('.request-wizard-actions a[href="/requests/${mrf}"]').click();}finally{window.confirm=confirm;}`);
   await browser.wait(`return location.pathname==='/requests/${mrf}'`);
   await browser.navigate('/requests/new');
   assert.equal(await browser.run("return document.querySelector('input[type=date]').value"), '', 'New manual drafts start with a blank request date');
@@ -256,7 +252,7 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   const extractionMrf = ok(await client.rpc('request_command', { actor: siteActor, command: {
     type: 'createDraft', requestId: randomUUID(), projectId: project, draft: { ...draft, scopeId, requestDate: '', items: [existingRow] },
   } })).record.id;
-  const editPath = `/requests/${extractionMrf}/edit`;
+  const editPath = `/requests/${extractionMrf}/edit?autofill=1`;
   await browser.navigate(editPath);
   await browser.wait("return !!document.querySelector('.mrf-documents input[type=file]')");
   const bundle = await PDFDocument.create();
@@ -270,9 +266,8 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
     bundle.addPage([400, 500]).drawImage(await bundle.embedPng(scan), { x: 0, y: 0, width: 400, height: 500 });
   }
   const bundleBytes = Buffer.from(await bundle.save());
-  await select('extraction-bundle.pdf', bundleBytes);
+  await uploadBytes('extraction-bundle.pdf', bundleBytes, false, extractionMrf);
   const clickText = text => browser.run(`[...document.querySelectorAll('button')].find(b=>b.textContent===${JSON.stringify(text)})?.click()`);
-  await clickText('Upload PDF');
   await browser.wait("return document.querySelector('.document-current')?.textContent.includes('extraction-bundle.pdf') && [...document.querySelectorAll('[aria-labelledby=mrf-extraction-heading] button')].some(b=>b.textContent==='Extract and fill'&&!b.disabled)");
   const sourceRevision = (await docState(extractionMrf)).revision;
   const extractionUrl = '/api/mrf-extraction?' + new URLSearchParams({ mrfId: extractionMrf, version: '1', attachmentRevision: sourceRevision });
@@ -305,7 +300,7 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
         await browser.wait("return !document.querySelector('.mobile-scrim')&&document.querySelector('.side-nav').getBoundingClientRect().right<=1");
       }
       assert.equal(await browser.run("const review=document.querySelector('[aria-labelledby=mrf-extraction-heading]'); review.scrollIntoView(); return review.getBoundingClientRect().right<=innerWidth && document.documentElement.scrollWidth<=innerWidth"), true, 'Extraction review fits the viewport');
-      assert.equal(await browser.run("return !!document.querySelector('.mrf-extraction-notice button')&&!document.querySelector('.mrf-extraction input')"), true);
+      assert.equal(await browser.run("return [...document.querySelectorAll('.request-wizard-actions button')].some(b=>b.textContent==='Undo autofill')&&!document.querySelector('.mrf-extraction input')"), true);
       const screenshot = await browser.call('Page.captureScreenshot', { format: 'png' });
       await writeFile(`.verification/request-extraction-${width}.png`, Buffer.from(screenshot.data, 'base64'));
     } finally {
@@ -316,7 +311,7 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   assert.equal(await browser.run("return document.querySelector('input[name=purchaser]').value"), '');
   assert.equal(await browser.run("return document.querySelector('input[name=sourceRef]').value"), 'Manual reference');
   await clickText('Save draft');
-  await browser.wait(`return location.pathname==='/requests/${extractionMrf}'`);
+  await browser.wait("return document.querySelector('button[form=mrf-draft-form]:not(:disabled)')?.textContent==='Save draft' && document.querySelector('.request-steps [aria-current=step]')?.textContent.includes('Request details')");
   const savedAutofillDraft = await readSql(`select private.request_snapshot('${extractionMrf}');`);
   assert.equal(savedAutofillDraft.draft.items.length, 1, 'Undo removed only the appended row');
   const recover = await http('/api/mrf-extraction', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -330,6 +325,12 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   await clickText('Fill from PDF');
   await browser.wait("return document.body.innerText.includes('Filled from the PDF')");
   assert.equal(drive.gemini.inputs.length, 3, 'Recovery reused the completed job');
+  await browser.click('.request-wizard-actions button.primary');
+  await browser.wait("return document.querySelector('.request-steps [aria-current=step]')?.textContent.includes('Materials')");
+  await browser.click('.request-wizard-actions button.primary');
+  await browser.wait("return document.querySelector('.mrf-autofill-confirmation input')?.checkVisibility()");
+  assert.equal(await browser.run("return [...document.querySelectorAll('button')].find(b=>b.textContent==='Save and submit').disabled"), true);
+  await browser.click('.mrf-autofill-confirmation input');
   await browser.wait("return [...document.querySelectorAll('button')].some(b=>b.textContent==='Save and submit'&&!b.disabled)");
   await clickText('Save and submit');
   await browser.wait(`return location.pathname==='/requests/${extractionMrf}'`);
@@ -339,6 +340,32 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   assert.equal(extracted.sourceRef, 'Manual reference');
   assert.equal(extracted.requestedBy, 'Manually entered while reading');
   assert.deepEqual(extracted.items.map(item => [item.name, item.quantity]), [['Fixture Mesh', '12.125'], ['Fixture cement', '20']]);
+
+  await browser.navigate('/requests/new');
+  await browser.wait("return !!document.querySelector('select[name=projectId]')");
+  await browser.run(`const input=document.querySelector('select[name=projectId]');input.value='${project}';input.dispatchEvent(new Event('change',{bubbles:true}));`);
+  await browser.wait("return !!document.querySelector('button[form=mrf-draft-form]:not(:disabled)')");
+  await clickText('Save draft');
+  await browser.wait("return location.pathname.endsWith('/edit') && document.querySelector('.mrf-pdf-step:not([hidden]) input[type=file]') !== null");
+  const earlyMrf = await browser.run("return location.pathname.split('/').at(-2)");
+  await select('same-supporting.pdf', bundleBytes);
+  await browser.wait(`return !!document.querySelector('[aria-label="Fill from selected PDF"] button:not(:disabled)')`);
+  await browser.click('[aria-label="Fill from selected PDF"] button');
+  await browser.wait("return document.body.innerText.includes('Continue filling')");
+  await clickText('Continue filling');
+  await browser.wait("return document.querySelector('input[name=purchaser]')?.value==='Printed buyer'");
+  assert.equal((await docState(earlyMrf)).current, null, 'Browser autofill precedes official attachment');
+  await browser.run(`const input=document.querySelector('#mrf-field-scopeId');input.value='${scopeId}';input.dispatchEvent(new Event('change',{bubbles:true}));`);
+  await browser.fill('input[name=approvedBy]', 'Printed PM');
+  await browser.click('.request-wizard-actions button.primary');
+  await browser.click('.request-wizard-actions button.primary');
+  await browser.wait("return document.querySelector('.mrf-autofill-confirmation input')?.checkVisibility()");
+  assert.equal(await browser.run("return document.querySelector('.mrf-documents .mrf-file-meta strong')?.textContent"), 'same-supporting.pdf');
+  await browser.click('.mrf-autofill-confirmation input');
+  await clickText('Save and submit');
+  await browser.wait(`return location.pathname==='/requests/${earlyMrf}'`);
+  assert.equal((await readSql(`select private.request_snapshot('${earlyMrf}');`)).status, 'submitted');
+  assert.ok((await docState(earlyMrf)).current, 'The same PDF became the official attachment');
   await logout(browser);
   const office = { email: `${randomUUID()}@example.invalid`, password: randomUUID() };
   const officeId = ok(await client.auth.admin.createUser({ ...office, email_confirm: true })).user.id;

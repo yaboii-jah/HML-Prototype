@@ -1,6 +1,6 @@
 # Progress Tracker
 
-**Last reviewed on 2026-11-29.** Start with the current-state sections and consult completed evidence as needed. See the [overview](project-overview.md), [architecture](architecture.md), [checklist](checklist.md) and [workflow rules](ai-workflow-rules.md).
+**Last reviewed on 2026-12-01.** Start with the current-state sections and consult completed evidence as needed. See the [overview](project-overview.md), [architecture](architecture.md), [checklist](checklist.md) and [workflow rules](ai-workflow-rules.md).
 
 ## Current Phase
 
@@ -11,8 +11,25 @@
 
 - Verify supplier extraction before quote-only draft creation and review the remaining autofill in the quotation editor.
 - The tracker now owns the planned unit sequence. The completed Step 4 guide is retired. The [architecture](architecture.md#operational-migration-contracts) and [completion evidence](#completed) retain its durable requirements and outcomes.
+- Step 6 revisits the workspace process by process in the [Step 6 walkthrough guide](step-6-walkthrough.md). The [Step 6.1 manual walkthrough](#step-61-manual-sign-off) passed. Step 6.2 review and correction remains open.
+
+## Step 6.1 manual sign-off
+
+- On 2026-12-01, the user confirmed the signed-in Site Personnel walkthrough passed on desktop and phone. It covered saving a draft, previewing the supporting PDF, adding a blank and a copied material, and completing upload, verification, and submission. The wizard redesign and final alignment fix passed focused lint, the production build, and isolated desktop and phone Edge checks.
+- Disposable CI and signed-in browser automation remain deferred. Update the older fixtures that expect separate upload buttons to use the submission-time upload flow before running them.
+
+## Step 6.1 manual sign-off
+
+- On 2026-12-01, the user confirmed the signed-in Site Personnel walkthrough passed on desktop and phone. It covered saving a draft, previewing the supporting PDF, adding a blank and a copied material, and completing upload, verification, and submission. The wizard redesign and final alignment fix passed focused lint, the production build, and isolated desktop and phone Edge checks.
+- Disposable CI and signed-in browser automation remain deferred. Update the older fixtures that expect separate upload buttons to use the submission-time upload flow before running them.
 
 ## In Progress
+
+- The Supporting PDF redesign groups each file with its actions, progress, and recovery. Isolated Edge previews covered six uploader states in light and dark from 320 to 1920 px, including phone keyboard focus and reduced motion. The production build passed.
+
+- The printed MRF number and project-change note now align with their action and heading on desktop and stack on phones. The wizard uses consistent gaps between sections. Focused lint, production build, and isolated light/dark layout checks from 320 to 1920 px passed.
+
+- Step 6.1 follow-up aligned the Materials toolbar, matched the PDF autofill controls, and grouped document issue status with recovery. Focused lint, production build, and isolated light/dark layouts passed.
 
 - On 2026-12-01, the purchased-delivery register began showing Logistics pending rows based on exact unscheduled PO and warehouse balances alongside saved loads. Register links open the existing form for the selected source. Save and cancellation refresh the register, and Accounting clearance remains a dispatch check. Local lint, route types, type checking, all 502 tests, the production build and the public browser suite passed. The signed-in disposable database/browser suite now covers partial and full scheduling, cancellation of both load types, warehouse forwarding, clearance and Site Personnel visibility. Those signed-in checks still need a disposable CI run.
 

@@ -481,7 +481,7 @@ async function checkFinalization({
   );
   await logout(second);
   await login(second, staff[0]);
-  await second.navigate(`/requests/${mrf}/edit`);
+  await second.navigate(`/requests/${mrf}/edit?step=review`);
   await click(second, "Save and submit");
   await second.wait(`return location.pathname==='/requests/${mrf}'`);
   await logout(second);
