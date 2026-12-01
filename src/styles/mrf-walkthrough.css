@@ -51,7 +51,7 @@
   @apply flex min-w-0 flex-col gap-2;
 }
 
-.mrf-walkthrough .mrf-aligned-row h2,
+.mrf-walkthrough .mrf-aligned-row :is(h2, h3),
 .mrf-walkthrough .mrf-aligned-note {
   @apply m-0;
 }

@@ -119,15 +119,15 @@ export function MrfExtraction({ mrfId, version, attachmentRevision, projectName,
   const showFill = !applied && ready && !fillRequested;
   const hasActions = error || !applied && (status?.state === "idle" || retry || showFill);
   return <section className="mrf-extraction" aria-labelledby="mrf-extraction-heading">
-    <h3 id="mrf-extraction-heading">Fill from supporting PDF</h3>
-    {(hasActions || ready && printedRef) && <div className="mrf-aligned-row">
-      {hasActions && <div className="mrf-extraction-actions">
+    <div className="mrf-aligned-row">
+      <h3 id="mrf-extraction-heading">Fill from supporting PDF</h3>
+      {ready && printedRef && <p className="mrf-aligned-note">Printed MRF number: <strong>{printedRef}</strong></p>}
+    </div>
+    {hasActions && <div className="mrf-extraction-actions">
         {error && <button type="button" className="button secondary" disabled={busy} onClick={() => void load()}>Check extraction status</button>}
         {!applied && status?.state === "idle" && <button type="button" className="button secondary" disabled={locked} onClick={() => void run("start")}>Extract and fill</button>}
         {!applied && retry && <button type="button" className="button secondary" disabled={locked} onClick={() => void run("retry")}>Retry extraction</button>}
         {showFill && <button type="button" className="button secondary mrf-fill-action" disabled={locked} onClick={() => setFillRequested(true)}>Fill from PDF</button>}
-      </div>}
-      {ready && printedRef && <p className="mrf-aligned-note">Printed MRF number: <strong>{printedRef}</strong></p>}
     </div>}
     <InlineError message={error} />
     {applied && <p role="status">Filled from the PDF. Check the Details and Materials before saving or submitting.</p>}
