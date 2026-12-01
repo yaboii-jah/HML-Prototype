@@ -37,20 +37,20 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   const form = { scopeId: scope, requestDate: '2026-11-03', sourceRef: '', requestedBy: 'Printed requester', approvedBy: 'Printed approver', purchaser: 'Printed buyer', financeOfficer: 'Printed finance', specialInstructions: '',
     items: [{ id: randomUUID(), name: 'Exact material', quantity: '12.125', unit: 'pc', neededDate: '2026-11-04', location: 'Site', purpose: '', remarks: '' }] };
   const mrf = ok(await client.rpc('request_command', { actor: siteActor, command: { type: 'createDraft', requestId: randomUUID(), projectId: project, draft: form } })).record.id;
-  await browser.navigate(`/requests/${mrf}/edit?step=review`); await second.navigate(`/requests/${mrf}/edit?step=review`);
-  await browser.wait("return !!document.querySelector('.mrf-documents input[type=file]')&&!document.querySelector('.mrf-documents fieldset').disabled");
-  await browser.run(`const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob('${bytes.toString('base64')}'),c=>c.charCodeAt(0))],'review.pdf',{type:'application/pdf'}));const input=document.querySelector('.mrf-documents input[type=file]');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));`);
-  await click(browser, 'Upload PDF');
-  await second.wait("return document.querySelector('.document-current')?.textContent.includes('review.pdf')");
-  await click(browser, 'Edit details');
+  await browser.navigate(`/requests/${mrf}/edit`); await second.navigate(`/requests/${mrf}/edit`);
   await fill(browser, 'input[name=sourceRef]', 'Preserved across submission');
+  await second.wait("return document.querySelector('.mrf-documents input[type=file]')?.checkVisibility()");
+  await second.run(`const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob('${bytes.toString('base64')}'),c=>c.charCodeAt(0))],'review.pdf',{type:'application/pdf'}));const input=document.querySelector('.mrf-documents input[type=file]');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));`);
+  await click(second, 'Next');
+  await second.wait("return document.querySelector('[aria-current=step]')?.textContent.includes('Materials')");
+  await second.click('.request-wizard-actions button.primary');
   await second.wait("return [...document.querySelectorAll('button')].some(b=>b.textContent==='Save and submit'&&!b.disabled)");
   await click(second, 'Save and submit');
   await browser.wait("return document.querySelector('input[name=sourceRef]')?.closest('fieldset').disabled&&document.body.innerText.includes('This request is locked')");
   assert.equal(await browser.run("return document.querySelector('input[name=sourceRef]').value"), 'Preserved across submission');
   await logout(second); await login(second, manager); await second.navigate(`/requests/${mrf}`);
-  await second.wait("return !!document.querySelector('.document-current')");
-  await fill(second, '#mrf-review-heading ~ .field textarea', 'Clarify the request');
+  await second.wait("return !!document.querySelector('.mrf-supporting-gallery')");
+  await fill(second, '.mrf-review-panel .field textarea', 'Clarify the request');
   await click(second, 'Return for changes');
   await browser.wait("return document.body.innerText.includes('Returned')&&!document.querySelector('input[name=sourceRef]').closest('fieldset').disabled");
   await click(browser, 'I reviewed the latest MRF; keep my draft');
@@ -69,18 +69,21 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   await until(async () => (await current(mrf)).status === 'approved', 'approval committed');
   await second.wait("return document.body.innerText.includes('Retry approved archive')");
   assert.equal((await current(mrf)).procurementReady, false);
+  await click(second, 'Preview MRF form');
+  await second.wait("return !!document.querySelector('dialog[open] .pdfViewer canvas')");
+  await second.click('dialog[open] .record-modal-close');
   drive.files.get(mapping.folder_id).trashed = false;
   await click(second, 'Retry approved archive');
   await until(async () => (await current(mrf)).procurementReady, 'verified archive completion');
   await browser.wait("return document.body.innerText.includes('Approved document versions')&&document.body.innerText.includes('Archive complete')");
-  assert.deepEqual(reads, [], 'Approval and archive refresh do not open PDF bytes');
   const cookie = (await browser.call('Network.getAllCookies')).cookies.filter(c => c.domain === '127.0.0.1').map(c => `${c.name}=${c.value}`).join('; ');
   const files = JSON.parse((await sql(`select jsonb_agg(to_jsonb(f)||jsonb_build_object('providerId',case f.kind when 'form' then a.form_file_id else a.supporting_file_id end))
     from private.mrf_archive_files f join private.mrf_archive_snapshots s on s.id=f.snapshot_id
     join private.mrf_archives a on a.snapshot_id=s.id where s.request_id='${mrf}';`)).output.trim());
+  assert.ok(files.every(file => !reads.includes(filePrefix + file.id)), 'Archive refresh does not open archived PDF bytes');
   for (const file of files) {
     const label = file.kind === 'form' ? 'Preview approved MRF' : 'Preview approved supporting PDF';
-    await click(browser, label);
+    await browser.run(`const button=[...document.querySelectorAll('.mrf-documents button')].find(button=>button.textContent===${JSON.stringify(label)});if(!button)throw Error('Archive preview unavailable');button.click();`);
     await browser.wait("return Array.from(document.querySelectorAll('.mrf-documents dialog[open] [aria-busy=false] .pdfViewer canvas')).some(canvas=>canvas.checkVisibility()&&canvas.width>0)");
     assert.ok(reads.includes(filePrefix + file.id));
     await browser.click('.mrf-documents dialog[open] .record-modal-close');
@@ -104,8 +107,8 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   ok(await client.from('profiles').insert({ user_id: procurement.id, display_name: 'Review Procurement', is_active: true }));
   ok(await client.from('role_grants').insert({ user_id: procurement.id, role: 'Procurement' }));
   await logout(second); await login(second, procurement); await second.navigate(`/requests/${mrf}`);
-  await second.wait("return !!document.querySelector('.document-current')");
-  await fill(second, '#mrf-review-heading ~ .field textarea', 'Correct the requirement');
+  await second.wait("return !!document.querySelector('.mrf-supporting-gallery')");
+  await fill(second, '.mrf-review-panel .field textarea', 'Correct the requirement');
   await click(second, 'Open correction');
   await browser.wait("return document.body.innerText.includes('Full correction')");
   assert.equal((await current(mrf)).procurementReady, false);

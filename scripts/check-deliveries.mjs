@@ -7,6 +7,8 @@ import { deliveryCheckSql } from './helpers/delivery-check.mjs';
 export async function checkDeliveries({ browser, second, client, sql, login, logout, drive }) {
   const definition = await deliveryCheckSql({ definitionsOnly:true });
   const fixture = JSON.parse((await sql(definition + 'select pg_temp.delivery_fixture(); commit;')).output.split('\n').find(x=>x.startsWith('{')));
+  const siteAddress = 'Fixture site address';
+  await sql(`update public.projects set location='${siteAddress}' where id='${fixture.project}';`);
   const [folderId, rootId] = (await sql(`select folder_id||'|'||root_id from private.project_document_folders where project_id='${fixture.project}' and current;`)).output.trim().split('|');
   drive.files.set(rootId,{ id:rootId,name:'Fixture root',parents:[],mimeType:'application/vnd.google-apps.folder',trashed:false,capabilities:{ canAddChildren:true } });
   drive.files.set(folderId,{ id:folderId,name:'Fixture deliveries',parents:[rootId],mimeType:'application/vnd.google-apps.folder',trashed:false,capabilities:{ canAddChildren:true } });
@@ -33,7 +35,9 @@ export async function checkDeliveries({ browser, second, client, sql, login, log
   const loadQuantity = () => browser.run("return document.querySelectorAll('.delivery-form fieldset')[1].querySelector('label.field span').textContent");
   const saveSchedule = async () => {
     await click('Save schedule');
-    await browser.wait("return location.pathname==='/deliveries'&&!!document.querySelector('.delivery-workspace tbody')");
+    await browser.wait("return (location.pathname==='/deliveries'&&!!document.querySelector('.delivery-workspace tbody')) || !!document.querySelector('.delivery-form :invalid') || (!!document.querySelector('.delivery-form') && !!document.querySelector('.delivery-workspace > .notice[role=status]'))");
+    const failure = await browser.run("if(location.pathname==='/deliveries')return null;return document.querySelector('.delivery-form :invalid')?.validationMessage || document.querySelector('.delivery-workspace > .notice[role=status]')?.textContent;");
+    assert.equal(failure, null, `Save schedule failed: ${failure}`);
   };
   await logout(browser); await login(browser,staff);
   await browser.navigate('/deliveries');
@@ -124,9 +128,11 @@ export async function checkDeliveries({ browser, second, client, sql, login, log
   assert.equal(await linkCount(onwardHref),1);
   await openRegistration(onwardHref);
   assert.equal(await browser.run(`return document.querySelector('.delivery-form').textContent.includes(${JSON.stringify(warehouseRef)})`),true);
+  assert.deepEqual(await browser.run("const address=[...document.querySelectorAll('.delivery-form label.field')].find(label=>label.querySelector('span')?.textContent==='Destination address').querySelector('textarea');return [address.value,address.readOnly];"),[siteAddress,true]);
   await field(await loadQuantity(),'4'); await saveSchedule();
   assert.equal(await linkCount(onwardHref),0);
   const onward = (await sql(`select id from private.deliveries where parent_delivery_id='${warehouse}';`)).output.trim();
+  assert.equal((await sql(`select plan->>'address' from private.deliveries where id='${onward}';`)).output.trim(),siteAddress);
   assert.equal(await linkCount(`/deliveries/${onward}`),2);
   await browser.navigate(`/deliveries/${onward}`);
   await click('Cancel delivery'); await field('Reason','Warehouse truck booking cancelled');
