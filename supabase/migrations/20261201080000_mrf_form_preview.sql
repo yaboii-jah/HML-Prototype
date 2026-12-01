@@ -1,6 +1,6 @@
 create function private.mrf_form_preview(
   actor jsonb, target_request uuid, expected_version text, expected_attachment_revision text
-) returns jsonb language plpgsql stable security definer set search_path='' as $$
+) returns jsonb language plpgsql volatile security definer set search_path='' as $$
 declare
   request_row public.material_requests;
   project_row public.projects;
@@ -11,6 +11,7 @@ declare
   source_id uuid;
   source_name text;
 begin
+  -- Session authorization takes row locks and requires a writable transaction.
   perform private.project_actor(actor,false);
   select * into request_row from public.material_requests where id=target_request;
   if not found or not private.request_project_allowed(actor,request_row.project_id) then return null; end if;
@@ -51,7 +52,7 @@ $$;
 
 create function public.mrf_form_preview(
   actor jsonb, target_request uuid, expected_version text, expected_attachment_revision text
-) returns jsonb language sql stable security definer set search_path='' as $$
+) returns jsonb language sql volatile security definer set search_path='' as $$
   select private.mrf_form_preview(actor,target_request,expected_version,expected_attachment_revision);
 $$;
 
