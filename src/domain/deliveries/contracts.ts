@@ -1,7 +1,7 @@
 import { UUID_PATTERN, isAuthRole, type AuthRole } from '../auth/session.ts';
 import { record } from '../projects/projects.ts';
 import { paymentDate } from '../payments/payments.ts';
-import { decimal, multiply } from '../quotations/decimal.ts';
+import { compare, decimal, multiply } from '../quotations/decimal.ts';
 import { exactQuantity } from '../purchasing/pricing.ts';
 
 export type LoadLine = { lineId: string; quantity: string };
@@ -38,6 +38,15 @@ export type DeliveryOrder = {
   lines: { id: string; description: string; unit: string; requestedUnit: string; quantity: string; factor: string; allocated: string }[];
 };
 export type DeliveriesView = { role: AuthRole; orders: DeliveryOrder[]; deliveries: Delivery[] };
+
+export function hasUnscheduledQuantity(order: DeliveryOrder) {
+  return order.lines.some(line => compare(decimal(line.quantity), decimal(line.allocated)) > 0);
+}
+
+export function hasOnwardQuantity(delivery: Delivery) {
+  return delivery.state === 'dispatched' && delivery.plan.route === 'warehouse' && !!delivery.receipt
+    && Object.values(delivery.warehouseRemaining).some(remaining => compare(decimal(remaining)) > 0);
+}
 const id = (v: unknown): v is string => typeof v === 'string' && UUID_PATTERN.test(v);
 const text = (v: unknown): v is string => typeof v === 'string' && v.length <= 2000;
 const version = (v: unknown): v is string => typeof v === 'string' && /^(0|[1-9]\d{0,18})$/.test(v);

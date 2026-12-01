@@ -5,6 +5,9 @@ export default async function Page({ searchParams }: PageProps<"/deliveries/new"
   await requireWorkspaceSession();
   const view = await deliveriesView();
   if (!view) throw Error('Delivery data is unavailable. Sign in again.');
-  const { poId } = await searchParams;
-  return <DeliveryWorkspace initial={view} create initialPoId={typeof poId === 'string' && view.orders.some(order => order.id === poId) ? poId : undefined} />;
+  const { poId, parentDeliveryId } = await searchParams;
+  const source = parentDeliveryId !== undefined
+    ? { parentDeliveryId: typeof parentDeliveryId === 'string' ? parentDeliveryId : '' }
+    : poId !== undefined ? { poId: typeof poId === 'string' ? poId : '' } : undefined;
+  return <DeliveryWorkspace key={JSON.stringify(source)} initial={view} create source={source} />;
 }

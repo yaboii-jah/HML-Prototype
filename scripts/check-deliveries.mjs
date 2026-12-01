@@ -20,15 +20,52 @@ export async function checkDeliveries({ browser, second, client, sql, login, log
     await browser.wait(expression+'return !!b;'); await browser.run(expression+'b.click();');
   };
   const field = async (label,value) => browser.run(`const l=[...document.querySelectorAll('label.field')].find(l=>l.querySelector('span')?.textContent===${JSON.stringify(label)});const el=l?.querySelector('input,textarea,select');if(!el)throw Error('Delivery field missing');const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event(el instanceof HTMLSelectElement?'change':'input',{bubbles:true}));`);
+  const supplierHref = `/deliveries/new?poId=${fixture.po}`;
+  const linkSelector = href => JSON.stringify(`.delivery-workspace tbody a[href="${href}"]`);
+  const linkCount = href => browser.run(`return document.querySelectorAll(${linkSelector(href)}).length`);
+  const openRegistration = async href => {
+    const selector = linkSelector(href);
+    await browser.wait(`return document.querySelector(${selector})?.textContent==='Register delivery'`);
+    await browser.run(`document.querySelector(${selector}).click()`);
+    await browser.wait("return !!document.querySelector('.delivery-form')&&location.pathname==='/deliveries/new'");
+    assert.equal(await browser.run("return document.body.textContent.includes('Select an issued purchase order')"),false);
+  };
+  const loadQuantity = () => browser.run("return document.querySelectorAll('.delivery-form fieldset')[1].querySelector('label.field span').textContent");
+  const saveSchedule = async () => {
+    await click('Save schedule');
+    await browser.wait("return location.pathname==='/deliveries'&&!!document.querySelector('.delivery-workspace tbody')");
+  };
   await logout(browser); await login(browser,staff);
-  await browser.navigate('/deliveries/new');
-  await browser.wait("return document.body.textContent.includes('Select an issued purchase order')");
-  await field('Purchase order',fixture.po); await click('Plan delivery');
+  await browser.navigate('/deliveries');
+  assert.equal(await linkCount(supplierHref),1);
+  assert.equal(await browser.run(`return document.querySelector(${linkSelector(supplierHref)}).closest('tr').textContent.includes('Awaiting Accounting clearance')`),true);
+  await openRegistration(supplierHref);
   await field('Pickup address','Supplier bay'); await field('Destination address','Assigned project site access road');
-  const quantityLabel = await browser.run("return document.querySelectorAll('fieldset')[1].querySelector('label.field span').textContent");
-  await field(quantityLabel,'2'); await click('Save schedule');
-  await browser.wait("return location.pathname.startsWith('/deliveries/')&&!location.pathname.endsWith('/new')&&document.body.textContent.includes('Retained history')");
-  const id = await browser.run("return location.pathname.split('/').pop()");
+  const quantityLabel = await loadQuantity();
+  await field(quantityLabel,'2'); await saveSchedule();
+  const id = (await sql(`select id from private.deliveries where po_id='${fixture.po}';`)).output.trim();
+  assert.equal(await linkCount(supplierHref),1);
+  assert.equal(await browser.run(`return [...document.querySelectorAll('.delivery-workspace tbody a[href="/deliveries/${id}"]')].some(link=>link.textContent==='Open')`),true);
+  assert.equal(await browser.run(`const rows=[...document.querySelectorAll('.delivery-workspace tbody tr')];return rows.findIndex(row=>row.querySelector(${linkSelector(supplierHref)}))<rows.findIndex(row=>row.querySelector('a[href="/deliveries/${id}"]'))`),true);
+  await field('Show deliveries','registered');
+  await browser.wait(`return !document.querySelector(${linkSelector(supplierHref)})`);
+  await field('Show deliveries','pending');
+  await browser.wait(`return !!document.querySelector(${linkSelector(supplierHref)})&&!document.querySelector('.delivery-workspace tbody a[href="/deliveries/${id}"]')`);
+  await openRegistration(supplierHref);
+  await field('Pickup address','Supplier bay'); await field('Destination address','Assigned project site access road');
+  await field(await loadQuantity(),'4'); await saveSchedule();
+  assert.equal(await linkCount(supplierHref),0);
+  const full = (await sql(`select id from private.deliveries where po_id='${fixture.po}' and id<>'${id}';`)).output.trim();
+  await browser.navigate(supplierHref);
+  await browser.wait("return document.body.textContent.includes('This balance has already been scheduled')");
+  await browser.navigate(`/deliveries/${full}`);
+  await click('Cancel delivery'); await field('Reason','Supplier cancelled this truck booking');
+  await browser.run("document.querySelector('.delivery-form input[type=checkbox]').click()");
+  await click('Confirm cancel');
+  await browser.wait("return document.querySelector('.delivery-workspace .badge')?.textContent.toLowerCase()==='cancelled'");
+  await browser.navigate('/deliveries');
+  assert.equal(await linkCount(supplierHref),1);
+  await browser.navigate(`/deliveries/${id}`);
   assert.equal(await browser.run("return [...document.querySelectorAll('button')].find(b=>b.textContent==='Record dispatch').disabled"),true);
   // Two authenticated colleagues see the same persisted load through protected refreshes.
   await logout(second); await login(second,staff); await second.navigate(`/deliveries/${id}`);
@@ -66,6 +103,45 @@ export async function checkDeliveries({ browser, second, client, sql, login, log
     await writeFile(`.verification/delivery-${width}.png`,Buffer.from(shot.data,'base64'));
   }
   await browser.call('Emulation.clearDeviceMetricsOverride');
+  const warehouse = randomUUID();
+  await sql(definition+`
+    do $$
+    declare f jsonb:='${JSON.stringify(fixture)}'; warehouse uuid:='${warehouse}';
+    begin
+      perform public.delivery_command(f->'logistics',pg_temp.delivery_input(f,'schedule',warehouse,
+        jsonb_build_object('plan',pg_temp.delivery_plan(f,'4','warehouse'))));
+      perform public.delivery_command(f->'logistics',pg_temp.delivery_input(f,'dispatch',warehouse,
+        jsonb_build_object('departure',pg_temp.departure())));
+      perform public.delivery_command(f->'actor',pg_temp.delivery_input(f,'receive',warehouse,
+        jsonb_build_object('arrivalAt',clock_timestamp(),'extraGoods','','receiptLines',jsonb_build_array(
+          jsonb_build_object('lineId',pg_temp.delivery_plan(f)->'lines'->0->>'lineId','accepted','4','missing','0','rejected','0','issue','')))));
+    end $$;
+    commit;`);
+  const onwardHref = `/deliveries/new?parentDeliveryId=${warehouse}`;
+  const warehouseRef = (await sql(`select ref from private.deliveries where id='${warehouse}';`)).output.trim();
+  await browser.navigate('/deliveries');
+  assert.equal(await linkCount(supplierHref),0);
+  assert.equal(await linkCount(onwardHref),1);
+  await openRegistration(onwardHref);
+  assert.equal(await browser.run(`return document.querySelector('.delivery-form').textContent.includes(${JSON.stringify(warehouseRef)})`),true);
+  await field(await loadQuantity(),'4'); await saveSchedule();
+  assert.equal(await linkCount(onwardHref),0);
+  const onward = (await sql(`select id from private.deliveries where parent_delivery_id='${warehouse}';`)).output.trim();
+  assert.equal(await linkCount(`/deliveries/${onward}`),2);
+  await browser.navigate(`/deliveries/${onward}`);
+  await click('Cancel delivery'); await field('Reason','Warehouse truck booking cancelled');
+  await browser.run("document.querySelector('.delivery-form input[type=checkbox]').click()");
+  await click('Confirm cancel');
+  await browser.wait("return document.querySelector('.delivery-workspace .badge')?.textContent.toLowerCase()==='cancelled'");
+  await browser.navigate('/deliveries');
+  assert.equal(await linkCount(onwardHref),1);
+  for (const width of [1440,375]) {
+    await browser.call('Emulation.setDeviceMetricsOverride',{ width,height:1000,deviceScaleFactor:1,mobile:width<500 });
+    assert.equal(await browser.run('return document.documentElement.scrollWidth<=innerWidth+1'),true,`Delivery register fits ${width}px`);
+    const shot = await browser.call('Page.captureScreenshot',{ format:'png' });
+    await writeFile(`.verification/delivery-register-${width}.png`,Buffer.from(shot.data,'base64'));
+  }
+  await browser.call('Emulation.clearDeviceMetricsOverride');
   const site = { email:randomUUID()+'@example.invalid',password:randomUUID() };
   const createdSite = await client.auth.admin.createUser({ ...site,email_confirm:true });
   assert.ifError(createdSite.error); site.id = createdSite.data.user.id;
@@ -80,6 +156,9 @@ export async function checkDeliveries({ browser, second, client, sql, login, log
   assert.ok(projection.view.data.deliveries.some(d=>d.id===id));
   assert.doesNotMatch(JSON.stringify(projection.view.data),/"(?:gross|net|paid|proof|budget|unitPrice|calculation)"/);
   assert.equal(await second.run(`return (await fetch('/api/foundation/view?view=payments&poId=${fixture.po}')).status`),403);
+  await second.navigate('/deliveries');
+  assert.equal(await second.run(`return !!document.querySelector('.delivery-workspace tbody a[href="/deliveries/${id}"]')`),true);
+  assert.equal(await second.run("return [...document.querySelectorAll('.delivery-workspace a')].some(link=>link.textContent==='Register delivery')"),false);
   await logout(browser); await login(browser,site); await browser.navigate(`/deliveries/${id}`);
   await click('Confirm receipt');
   await field('Accepted','1.5'); await field('Missing','0.5');
@@ -134,5 +213,5 @@ export async function checkDeliveries({ browser, second, client, sql, login, log
     await writeFile(`.verification/receiving-${width}.png`,Buffer.from(shot.data,'base64'));
   }
   await browser.call('Emulation.clearDeviceMetricsOverride');
-  console.log('Delivery scheduling, dispatch, receiving, stock recovery and protected evidence review passed.');
+  console.log('Delivery register, scheduling, dispatch, receiving, stock recovery and protected evidence review passed.');
 }

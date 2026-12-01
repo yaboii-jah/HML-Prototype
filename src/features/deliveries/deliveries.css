@@ -1,7 +1,10 @@
-.delivery-workspace { display: grid; gap: var(--space-5, 1.5rem); }
+.delivery-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5, 1.5rem); }
 .delivery-workspace .panel { padding: var(--space-5, 1.5rem); }
 .delivery-workspace small { display: block; }
 .delivery-workspace th, .delivery-workspace td { vertical-align: top; }
+.delivery-workspace .table-scroll { min-width: 0; max-width: 100%; overflow-x: auto; }
+.delivery-workspace .table-scroll:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.delivery-register-filter { width: min(100%, 14rem); margin-block-end: var(--space-4, 1rem); }
 .delivery-form { display: grid; gap: var(--space-4, 1rem); }
 .delivery-form fieldset { display: grid; gap: var(--space-4, 1rem); min-width: 0; }
 .delivery-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--space-4, 1rem); }
