@@ -195,6 +195,10 @@
   @apply grid gap-4;
 }
 
+.mrf-wizard-page .shared-mrf-editor[data-review="true"] {
+  @apply max-w-none;
+}
+
 .mrf-walkthrough .mrf-aligned-row {
   @apply flex min-w-0 flex-col gap-2;
 }

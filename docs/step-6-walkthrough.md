@@ -2,7 +2,7 @@
 
 Use this checklist to revisit one process at a time for the Step 6 redesign. Open record pages from their lists. Bracketed path segments represent record IDs.
 
-Commit each major Step 6 change separately after focused local checks. Record any pending manual or CI verification in the progress tracker.
+Use a dedicated branch for each Step 6 substep. Give workflow changes, substantial redesigns, migrations, and changes spanning several components their own commits after focused local checks. Bundle small spacing, icon, and copy fixes into the next related Step 6 commit. Record any pending manual or CI verification in the progress tracker.
 
 The substeps map today's app. During each walkthrough, decide whether it needs a UI refresh, a workflow redesign, or a redesign with migration. Review affected handoffs together when a change spans substeps.
 
@@ -10,7 +10,7 @@ For a proposed migration, define the new workflow and how existing records, in-f
 
 ## Material requests and sourcing
 
-- [ ] **6.1 Create and submit an MRF** — Site Personnel. **Material requests** (`/requests`) → `/requests/new` → `/requests/[id]/edit`. On desktop and phone, preview a PDF, save the draft, add a blank and a copied material, and watch upload, verification and submission.
+- [x] **6.1 Create and submit an MRF** — Site Personnel. **Material requests** (`/requests`) → `/requests/new` → `/requests/[id]/edit`. User confirmed the signed-in desktop and phone walkthrough on 2026-12-01. See the [progress tracker](progress-tracker.md#step-61-manual-sign-off).
 - [ ] **6.2 Review and correct an MRF** — Project Manager → Site Personnel. **Request detail** (`/requests/[id]`) → **Edit MRF**. Compare the shared layout across roles. Open the marked form preview before archive completion and the official form afterward. Review approve, return, reject, resubmission, PDF-only correction, archive status, and history.
 - [ ] **6.3 Choose how to source materials** — Procurement. **Request detail → Procurement**. Review remaining demand and the four links for stock, quotations, comparison and awards, and PO preparation.
 

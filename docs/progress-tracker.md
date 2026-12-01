@@ -1,19 +1,24 @@
 # Progress Tracker
 
-**Last reviewed on 2026-11-29.** Start with the current-state sections and consult completed evidence as needed. See the [overview](project-overview.md), [architecture](architecture.md), [checklist](checklist.md) and [workflow rules](ai-workflow-rules.md).
+**Last reviewed on 2026-12-01.** Start with the current-state sections and consult completed evidence as needed. See the [overview](project-overview.md), [architecture](architecture.md), [checklist](checklist.md) and [workflow rules](ai-workflow-rules.md).
 
 ## Current Phase
 
 - Runtime/CI milestone 2, foundation units 3.1–3.6 and Step 4 through unit 4.19 are verified complete. Production readiness is unverified.
-- Step 5 is in progress. Units 5.1 and 5.2 are verified complete.
+- Step 5 is verified complete through unit 5.3.
 
 ## Current Goal
 
-- Verify supplier extraction before quote-only draft creation and review the remaining autofill in the quotation editor.
 - The tracker now owns the planned unit sequence. The completed Step 4 guide is retired. The [architecture](architecture.md#operational-migration-contracts) and [completion evidence](#completed) retain its durable requirements and outcomes.
-- Step 6 will revisit the workspace process by process and scope the Tailwind UI redesign, any workflow restructuring, and any migrations those changes require. Start with **6.1 Create and submit an MRF** in the [Step 6 walkthrough guide](step-6-walkthrough.md).
+- Step 6 revisits the workspace process by process in the [Step 6 walkthrough guide](step-6-walkthrough.md). The [Step 6.1 manual walkthrough](#step-61-manual-sign-off) passed. Step 6.2 review and correction remains open.
+
+## Step 6.1 manual sign-off
+
+- On 2026-12-01, the user confirmed the signed-in Site Personnel walkthrough passed on desktop and phone. It covered saving a draft, previewing the supporting PDF, adding a blank and a copied material, and completing upload, verification, and submission. The wizard redesign and final alignment fix passed focused lint, the production build, and isolated desktop and phone Edge checks.
+- On 2026-12-01, [PR #65](https://github.com/yaboii-jah/HML-Prototype/pull/65) updated the signed-in MRF fixtures, patched `cross-spawn`, and seeded a site address for disposable onward delivery scheduling. At `193194d`, [all four Verify jobs](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46678670867) and [disposable database verification and acceptance](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46678670979/attempts/2) passed. Vercel investigation is deferred.
 
 ## In Progress
+
 - The Goods material dialog now uses the Request details field layout, with quantity and unit together, a formatted date, and full-width remarks when present. Focused lint, production build, and isolated Edge checks passed in both themes.
 
 - Material lifecycle now shows linked purchase orders and shipments in counted tabs when both groups have records, with five records per page. Focused lint, the production build, and isolated desktop and phone checks passed in both themes, including keyboard switching and live changes to records.
@@ -28,16 +33,7 @@
 
 - On 2026-12-01, Step 6.2 applied the original prototype's request detail layout to all authorized roles and added an on-demand, marked MRF form preview before archive completion. Isolated Edge checks passed in both themes from 320 to 1440 px, and both pages of the sample preview were rendered and reviewed. The disposable Supabase migration replay, rollback-only workflow and preview checks, generated types, eight focused tests, and production build passed. Focused lint retained one existing document-hook warning. The combined manual role walkthrough is next. Hosted migration and signed-in browser automation remain pending.
 
-- Step 6.1 review details now match the read-only layout of the Request details form, and Undo autofill stays with Save draft across the wizard. Focused lint, production build, and isolated Edge checks passed at phone and desktop widths in both themes. Manual Site Personnel review remains next.
-
-
-- On 2026-12-01, Step 6.1 reorganized Review & submit around the active PDF, request details, materials, and submission. Focused lint passed with one existing document-hook warning, and the production build and type check passed. Isolated Edge checks passed in light and dark from 320 to 1440 px, including keyboard focus, PDF replacement, document-only corrections, autofill confirmation and undo, and file and submission retries. Next is the manual Site Personnel walkthrough. Signed-in automation remains deferred.
-
-- On 2026-12-01, Step 6.1 restored the prototype-inspired Site Personnel MRF register, three-step wizard, and request detail in Tailwind. Draft saves stay on the current step, and optional early PDF autofill carries the selected file into final review. Local lint, types, all 502 tests, the production build, and the public browser suite passed. The signed-in workflow and viewport checks await disposable Linux CI and the Site Personnel walkthrough.
-
-- The Step 6.1 walkthrough follow-up puts the local PDF picker above Request details, starts the official upload at submission, and moves material copying into the Add material dialog. Focused lint and the production build with type checking passed. Manual Site Personnel review comes first. Disposable CI and automated walkthroughs are deferred at the user's request. Older browser fixtures that use separate upload buttons need updating before that run.
-
-- The Supporting PDF redesign groups each file with its actions, progress, and recovery. Isolated Edge previews covered six uploader states in light and dark from 320 to 1920 px, including phone keyboard focus and reduced motion. The production build passed. Signed-in manual review remains pending.
+- The Supporting PDF redesign groups each file with its actions, progress, and recovery. Isolated Edge previews covered six uploader states in light and dark from 320 to 1920 px, including phone keyboard focus and reduced motion. The production build passed.
 
 - The printed MRF number and project-change note now align with their action and heading on desktop and stack on phones. The wizard uses consistent gaps between sections. Focused lint, production build, and isolated light/dark layout checks from 320 to 1920 px passed.
 
@@ -45,14 +41,13 @@
 
 - On 2026-12-01, the purchased-delivery register began showing Logistics pending rows based on exact unscheduled PO and warehouse balances alongside saved loads. Register links open the existing form for the selected source. Save and cancellation refresh the register, and Accounting clearance remains a dispatch check. Local lint, route types, type checking, all 502 tests, the production build and the public browser suite passed. The signed-in disposable database/browser suite now covers partial and full scheduling, cancellation of both load types, warehouse forwarding, clearance and Site Personnel visibility. Those signed-in checks still need a disposable CI run.
 
-- The quotation workspace now labels manual entry **Enter quotation manually** and starts new AI extraction from **Quotation originals**. The signed-in walkthrough remains pending.
+- On 2026-11-29, the MRF detail gained four Procurement links for stock sourcing, quotation review, comparison and awards, and PO preparation. Standard local verification passed, including all 500 tests and the production build. The signed-in local walkthrough is pending. Route UI and status summaries are deferred to Step 6.
 
-- On 2026-11-29, the MRF detail gained four Procurement links for stock sourcing, quotation review, comparison and awards, and PO preparation. Standard local verification passed, including all 500 tests and the production build. The signed-in local walkthrough is pending. Route UI and status summaries are deferred to Step 6. The Step 5 quotation extraction review remains open.
+- The MRF editor now gives Submission and review and Supporting PDF distinct React keys that reset on project changes. Focused lint passed. Manual browser confirmation is pending.
 
-- The user confirmed that the first MRF draft save opens the editor at Supporting PDF. The follow-up implements early project correction and browser-first extraction using temporary encrypted database chunks. The existing mapped project Drive folder receives the PDF on submission. The Site Personnel walkthrough and hosted Staging migration remain pending.
+- On 2026-11-29, the scoped Staging cleanup removed drafts `TGC-MRF-0008` and `TGC-MRF-0009` with their linked database records. The encrypted recovery export and rollback rehearsal passed. `TGC-MRF-0010` remains the only MRF and is still submitted for the Procurement walkthrough. The project setup, audit history and Drive files were retained.
 
-- On 2026-11-25, Unit 5.3 at `6c198e9` passed local verification with 500 tests, the public browser check, [four-job CI](https://github.com/yaboii-jah/HML-Prototype/actions/runs/45643213382), and [disposable SQL, generated types and signed-in desktop/mobile checks](https://github.com/yaboii-jah/HML-Prototype/actions/runs/45643213642/attempts/2). Live Gemini `gemini-3.5-flash-lite` passed a mixed PDF/WebP group and a separate 100-page, 44 MiB group. Staging applied only `20261125063053_quotation_extraction.sql`, with extraction disabled by default and an empty job table. Full parity passed, retained records and access matched, and no email was sent. [PR #60](https://github.com/yaboii-jah/HML-Prototype/pull/60) awaits the user's hands-on Procurement review. The Vercel preview still fails at the existing Node version mismatch.
-- The follow-up moves quote-only supplier extraction before draft creation. At `0ab8745`, all four standard CI jobs and the disposable database suite passed, including generated types and signed-in desktop/mobile checks for both supplier linking choices and interrupted-save recovery. Live Drive verified the restricted folder, exact file copying, retry and cleanup. Live Gemini extracted the supplier details and offered lines from two PDFs and a WebP continuation. Staging applied only `20261126114819_quotation_intake.sql` on 2026-11-26. Full parity passed on 2026-11-27 with retained records and access matching the baseline, empty intake tables and no email sent. Procurement hands-on review is pending. [PR #60](https://github.com/yaboii-jah/HML-Prototype/pull/60) · [Standard CI](https://github.com/yaboii-jah/HML-Prototype/actions/runs/45824841302) · [Disposable CI](https://github.com/yaboii-jah/HML-Prototype/actions/runs/45824841289)
+- The user confirmed that the first MRF draft save opens the editor at Supporting PDF. The follow-up in [draft PR #61](https://github.com/yaboii-jah/HML-Prototype/pull/61) at `a05a14c` implements early project correction and browser-first extraction using temporary encrypted database chunks. [Standard CI](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46212248736) and [disposable database CI](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46212248715) passed. On 2026-11-29, Staging applied only `20261129003605_mrf_draft_project_and_browser_extraction.sql`. Retained records and access matched, the new intake tables started empty, and full Staging parity passed without sending email. A live Site Personnel walkthrough extracted the synthetic PDF before any Drive attachment existed, verified removal of the temporary chunks, and submitted `TGC-MRF-0010` once with one attachment in the mapped project folder. Project correction passed the focused rollback SQL check. The live walkthrough used the existing single-project QA account.
 
 ## Recent Step 4 Checkpoints
 
@@ -75,16 +70,6 @@
 - The separate inventory follow-up entered PR #55 at `4da7a89`. Site Personnel can report an unrecorded count for an assigned project and Accounting can approve the first balance or reject it with a reason. Local checks, [four-job CI](https://github.com/yaboii-jah/HML-Prototype/actions/runs/45369937992), and [database integration](https://github.com/yaboii-jah/HML-Prototype/actions/runs/45369938312) passed. On 2026-11-24, Staging applied only `20261124093817_inventory_unrecorded_stock.sql`. Retained records and Drive references matched, the private stock-report table started empty, and targeted inventory rollback checks passed. Full Staging parity stopped at the transfer fixture's total candidate count. The two fixture candidates and all 18 units of unassigned demand were present alongside one retained candidate. Evidence is in the ignored inventory migration snapshots and focused report.
 - The 4.19 supplier follow-up entered PR #55 at `8dd062b`. It implements quote-only intake, possible matches, and awards before supplier registration. PO creation links an active directory supplier while preserving the quotation snapshot and Drive path. Local checks, [four-job CI](https://github.com/yaboii-jah/HML-Prototype/actions/runs/45201732677), and [database integration](https://github.com/yaboii-jah/HML-Prototype/actions/runs/45201732533) passed. On 2026-11-23, Staging applied only `20261123142051_optional_quotation_suppliers.sql`. Full Staging parity passed, retained records and Drive path references matched, and no email was sent. Evidence is in ignored `.verification/staging-acceptance.json` and the supplier migration snapshots.
 
-## Next Up
-
-### Step 5 Planned
-
-- **5.3 Quotation extraction.** Procurement uses **Extract and fill** on one offer’s verified originals in a saved, editable draft linked to an approved and archived MRF. Autofill populates blank source fields and appends unmatched offered lines and charges. Staff review and edit before **Save quotation**, then complete the existing source checks, material matching, conversions and financial review.
-
-Both extractions use server-side durable jobs and default to disabled. Results are private to the initiating editor and bound to the saved draft and source versions. Verify checked access, editing and persistence, refresh and retry recovery, stale versions, and manual entry with deterministic fixtures and the applicable local, CI, disposable database and Staging gates. The user's hands-on check uses the normal app flow with the locally configured `gemini-3.5-flash-lite` model and synthetic or non-sensitive samples. Production enablement belongs to Step 7.
-
-**Exact next action** is the user's hands-on check of pre-save supplier extraction in the local review app. Use the three originals in `output/pdf/step-5.3-quotation-extraction/` on an approved, archived test MRF. Confirm supplier review and the explicit MRF link on first save, followed by review and a separate save in the quotation editor.
-
 ## Release Blockers
 
 - Resolve the Vercel Node-version deployment failure. The preview check for [PR #57](https://github.com/yaboii-jah/HML-Prototype/pull/57) also reported a failure. Local development uses Node 26.12.1 and npm 11.20.0. Deployment targets Node 24.x and CI uses 24.22.1 as its baseline.
@@ -96,6 +81,7 @@ The table records final acceptance, not fresh reruns. Implemented code units hav
 
 | Unit | Completion date | Source | Outcome and acceptance boundary | Final links |
 | --- | --- | --- | --- | --- |
+| 5.3 | 2026-12-01 | `b07f091` | The user confirmed the signed-in two-offer walkthrough passed, including supplier review, **Save draft and link MRF**, a separate **Save quotation**, and reopening with edits, originals and the MRF link intact. All four Verify jobs and Disposable Database CI passed on the final PR head, merged into `staging` at `e3260fc`. Quotation extraction remains optional and disabled by default. | [PR #63](https://github.com/yaboii-jah/HML-Prototype/pull/63), [Verify](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46538368231), [Database CI](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46538368302), [Staging evidence](#step-53-staging-evidence) |
 | 5.2 | 2026-11-25 | `a78aef2` | The user confirmed the revised synthetic MRF flow passed hands-on review. Live Gemini autofill, result recovery, draft save, and single-step submission passed. Local verification passed with 496 tests and the public browser check. Four-job CI, disposable SQL and generated types, and signed-in desktop/mobile passed. Staging applied only `20261125050320_mrf_autofill_submission.sql` with extraction disabled, preserved retained records and access, and passed full parity without email. | [PR #59](https://github.com/yaboii-jah/HML-Prototype/pull/59), [CI](https://github.com/yaboii-jah/HML-Prototype/actions/runs/45552143823), [integration](https://github.com/yaboii-jah/HML-Prototype/actions/runs/45552144132) |
 | 5.1 | 2026-11-25 | `df8918f` | The user confirmed that the Google Drive sidebar listed mapped projects and opened the selected folder on Staging under a newly eligible staff role. Local verification passed with 493 tests. Signed-in desktop/mobile, role matrix, generated types, security advisor, four-job CI and disposable integration passed. Staging applied only `20261124161636_project_drive_directory.sql` and passed parity with retained data and access unchanged and no email sent. | [PR #57](https://github.com/yaboii-jah/HML-Prototype/pull/57), [CI](https://github.com/yaboii-jah/HML-Prototype/actions/runs/45437595085), [integration](https://github.com/yaboii-jah/HML-Prototype/actions/runs/45437595077) |
 | 4.19 | 2026-11-24 | `4d51d1a` | Four staff groups passed on Staging at `752054b`: department handoffs, dashboard and ledger reconciliation, access and retry recovery, and the staff feedback retest. The verification revision scopes the transfer test to its own stock records. Matching local, CI, disposable database, retained-state Staging, and live Drive checks passed. The combined milestone gate passed. PR #55 merged as `677011d` into the 4.18 branch. PR #54 merged the combined changes into `staging` as `0be995d`. | [PR #55](https://github.com/yaboii-jah/HML-Prototype/pull/55), [CI](https://github.com/yaboii-jah/HML-Prototype/actions/runs/45386334123), [integration](https://github.com/yaboii-jah/HML-Prototype/actions/runs/45386334242) |
@@ -127,6 +113,13 @@ The table records final acceptance, not fresh reruns. Implemented code units hav
 | 3.1 | 2026-10-30 | `fe6d028` | Foundation migration, Auth settings, constraints/security and matching generated types. | [integration](https://github.com/yaboii-jah/HML-Prototype/actions/runs/40962444259) |
 
 Runtime/CI milestone 2 completed 2026-10-28 at `cc87c65`: [all four jobs](https://github.com/yaboii-jah/HML-Prototype/actions/runs/40544882334), 365 tests/job and all 28 then-maintained browser suites on both Windows runtimes. Git/documentation baseline `a26983a` was saved 2026-10-27; cleanup/tooling baseline `104640a` and foundation planning checkpoint `0b9d3ae` remain recoverable. Historical prototype passes do not establish current operational acceptance.
+
+### Step 5.3 Staging Evidence
+
+- At `6c198e9`, Staging applied `20261125063053_quotation_extraction.sql` with extraction disabled. Full parity passed with retained records and access matching and no email sent. Live `gemini-3.5-flash-lite` passed a mixed PDF/WebP group and a separate 100-page, 44 MiB group. [PR #60](https://github.com/yaboii-jah/HML-Prototype/pull/60)
+- At `0ab8745`, Staging applied `20261126114819_quotation_intake.sql` on 2026-11-26. Full parity passed on 2026-11-27 with retained records and access matching, empty intake tables and no email sent. Live Drive verified restricted folder access, exact copying, retry and cleanup. Live Gemini extracted supplier details and offered lines from two PDFs and a WebP. [Verify](https://github.com/yaboii-jah/HML-Prototype/actions/runs/45824841302) · [Database CI](https://github.com/yaboii-jah/HML-Prototype/actions/runs/45824841289)
+- On 2026-11-29, Staging applied `20261129100724_quotation_batch_workspace.sql` from `fe818b1`. Retained records and intake files matched, RPC grants remained restricted, and database types matched. [Verify](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46252027298) · [Database CI](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46252027266)
+- On 2026-11-29, Staging applied `20261129120048_quotation_encrypted_intake.sql` from `42895e5`. Types and retained records matched. The restricted encrypted chunk table started empty. [Verify](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46260573067) · [Database CI](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46260573210/attempts/3)
 
 ### Final Evidence Links
 
