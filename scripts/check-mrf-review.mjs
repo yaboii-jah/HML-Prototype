@@ -69,8 +69,12 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   await until(async () => (await current(mrf)).status === 'approved', 'approval committed');
   await second.wait("return document.body.innerText.includes('Retry approved archive')");
   assert.equal((await current(mrf)).procurementReady, false);
+  await second.navigate(`/requests/${mrf}`);
+  const preview = await second.run(`const response=await fetch('/api/mrf-documents/${mrf}/preview?version=${(await current(mrf)).version}');return {status:response.status,type:response.headers.get('content-type'),result:response.ok?new TextDecoder().decode((await response.arrayBuffer()).slice(0,5)):await response.text()};`);
+  assert.deepEqual(preview, { status: 200, type: 'application/pdf', result: '%PDF-' });
   await click(second, 'Preview MRF form');
-  await second.wait("return !!document.querySelector('dialog[open] .pdfViewer canvas')");
+  await second.wait("return !!document.querySelector('dialog[open] .pdfViewer canvas, .mrf-general-heading [role=alert]')");
+  assert.equal(await second.run("return document.querySelector('.mrf-general-heading [role=alert]')?.textContent || null"), null);
   await second.click('dialog[open] .record-modal-close');
   drive.files.get(mapping.folder_id).trashed = false;
   await click(second, 'Retry approved archive');
