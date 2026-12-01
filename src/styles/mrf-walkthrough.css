@@ -384,8 +384,7 @@
 
 .mrf-review-summary,
 .mrf-submit-panel,
-.mrf-submit-step,
-.mrf-review-history ol {
+.mrf-submit-step {
   @apply grid min-w-0 gap-4;
 }
 
@@ -410,9 +409,6 @@
   @apply cursor-pointer font-semibold;
 }
 
-.mrf-review-history ol {
-  @apply mt-3 ps-5;
-}
 
 .mrf-walkthrough .mrf-pdf-step[hidden],
 .mrf-walkthrough .mrf-submit-step[hidden] {
@@ -451,4 +447,95 @@
   .mrf-walkthrough .request-wizard-actions > div {
     @apply flex-auto justify-start;
   }
+}
+
+.mrf-wizard-page .shared-mrf-editor[data-review="true"] {
+  @apply max-w-none;
+}
+
+.mrf-review-fields {
+  @apply m-0;
+}
+
+.mrf-review-fields > div {
+  @apply grid min-w-0 content-start gap-1.5 pb-4;
+}
+
+.mrf-review-fields dt {
+  @apply text-xs font-bold;
+  color: var(--color-field-ink-2);
+}
+
+html[data-theme="dark"] .mrf-review-fields dt {
+  color: var(--muted);
+}
+
+.mrf-review-fields dd {
+  @apply m-0 min-h-10 rounded-lg border px-2.5 py-2 text-[13px] whitespace-pre-wrap;
+  border-color: var(--color-input-rule-2);
+}
+
+.mrf-review-summary .mrf-review-fields > div:last-child dd {
+  @apply min-h-14;
+}
+
+.mrf-walkthrough summary:has(> .mrf-disclosure-chevron) {
+  @apply flex cursor-pointer flex-wrap items-center gap-2 py-2 text-sm font-semibold;
+  list-style: none;
+}
+
+.mrf-walkthrough summary:has(> .mrf-disclosure-chevron)::-webkit-details-marker {
+  display: none;
+}
+
+.mrf-disclosure-chevron {
+  @apply size-4 shrink-0;
+}
+
+details[open] > summary > .mrf-disclosure-chevron {
+  transform: rotate(90deg);
+}
+
+.mrf-review-event {
+  @apply flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1;
+}
+
+.mrf-review-timeline {
+  @apply m-0 mt-3 list-none ps-0;
+}
+
+.mrf-review-timeline li {
+  @apply relative pb-5 ps-5;
+}
+
+.mrf-review-timeline li:not(:last-child)::after {
+  content: "";
+  @apply absolute bottom-0 top-2.5 w-px;
+  inset-inline-start: 4px;
+  background: var(--line);
+}
+
+.mrf-review-timeline li::before {
+  content: "";
+  @apply absolute top-2 z-1 size-2.5 rounded-full;
+  inset-inline-start: 0;
+  background: var(--brand);
+}
+
+.mrf-review-timeline li:last-child {
+  @apply pb-0;
+}
+
+.mrf-review-event time,
+.mrf-review-actor {
+  @apply text-sm;
+  color: var(--muted);
+}
+
+.mrf-review-timeline p {
+  @apply m-0 mt-1;
+}
+
+.mrf-review-reason {
+  @apply whitespace-pre-wrap text-sm;
 }

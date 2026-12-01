@@ -2,7 +2,7 @@
 
 Use this checklist to revisit one process at a time for the Step 6 redesign. Open record pages from their lists. Bracketed path segments represent record IDs.
 
-Commit each major Step 6 change separately after focused local checks. Record any pending manual or CI verification in the progress tracker.
+Use a dedicated branch for each Step 6 substep. Give workflow changes, substantial redesigns, migrations, and changes spanning several components their own commits after focused local checks. Bundle small spacing, icon, and copy fixes into the next related Step 6 commit. Record any pending manual or CI verification in the progress tracker.
 
 The substeps map today's app. During each walkthrough, decide whether it needs a UI refresh, a workflow redesign, or a redesign with migration. Review affected handoffs together when a change spans substeps.
 

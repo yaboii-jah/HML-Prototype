@@ -11,6 +11,16 @@ import type { BrowserAutofill } from "@/src/domain/requests/extraction";
 import type { DocumentsView } from "@/src/domain/requests/documents";
 import { useDocuments, type MrfUploadStatus } from "./MrfDocuments";
 import type { MrfPdfFeedback } from "./MrfPdfPicker";
+import { MrfDisclosureChevron } from "./MrfDisclosureChevron";
+import { MrfTimelineEntry } from "./MrfTimelineEntry";
+
+const reviewEventLabels: Record<string, string> = {
+  submitted: "Submitted for review",
+  approve: "Approved",
+  return: "Returned for changes",
+  reject: "Rejected",
+  correction_opened: "Correction opened",
+};
 
 export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = saved.version, disabled = false, readOnly = false,
   extractionProposalId, browserAutofill, selectedPdfName, prepareAttachment, onExtractionStale, onSubmitted, onPendingChange,
@@ -98,10 +108,11 @@ export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = 
     <InlineError message={error || documentError} />
     {uncertain && <button type="button" className="button secondary" disabled={busy} onClick={() => void run(String(operation.current?.type))}>Retry same MRF action</button>}
   </>;
-  const history = <ol>{saved.history.map(event => <li key={event.id}>
-    <p><strong>{event.action.replaceAll("_", " ")}</strong> · {event.actorName} ({event.actorRole}) · <time dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</time></p>
-    {event.reason && <p>{event.reason}</p>}
-  </li>)}</ol>;
+  const history = <ol className="mrf-review-timeline" role="list">{saved.history.toReversed().map(event => <MrfTimelineEntry key={event.id}
+    title={reviewEventLabels[event.action] ?? event.action.replaceAll("_", " ")}
+    date={event.createdAt} actor={`${event.actorName} · ${event.actorRole}`}>
+    {event.reason && <p className="mrf-review-reason">{event.reason}</p>}
+  </MrfTimelineEntry>)}</ol>;
   if (wizardActions) return <>
     <section className="panel mrf-submit-panel" aria-labelledby="mrf-review-heading">
       <div className="mrf-aligned-row">
@@ -120,7 +131,7 @@ export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = 
       {recovery}
     </section>
     {saved.history.length > 0 && <details className="panel mrf-review-history">
-      <summary>Review history</summary>
+      <summary><MrfDisclosureChevron />Review history</summary>
       {history}
     </details>}
   </>;

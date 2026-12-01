@@ -78,9 +78,11 @@ function RequestRegister({ data }: { data: RequestView }) {
   </div>;
 }
 
-function DraftSummary({ draft, projectId, data, showMaterials = true }: { draft: MrfDraft; projectId: string; data: RequestView; showMaterials?: boolean }) {
+function DraftSummary({ draft, projectId, data, showMaterials = true, formLayout = false }: {
+  draft: MrfDraft; projectId: string; data: RequestView; showMaterials?: boolean; formLayout?: boolean;
+}) {
   const project = data.projects.find(project => project.id === projectId);
-  return <><dl className="mrf-draft-summary"><div><dt>Project</dt><dd>{shown(project?.name)}</dd></div><div><dt>Scope of work</dt><dd>{draft.scopeId ? shown(project?.scopes.find(scope => scope.id === draft.scopeId)?.name) : "Unassigned"}</dd></div>
+  return <><dl className={formLayout ? "form-grid mrf-review-fields" : "mrf-draft-summary"}><div><dt>Project</dt><dd>{shown(project?.name)}</dd></div><div><dt>Scope of work</dt><dd>{draft.scopeId ? shown(project?.scopes.find(scope => scope.id === draft.scopeId)?.name) : "Unassigned"}</dd></div>
     <div><dt>Request date</dt><dd>{shown(draft.requestDate)}</dd></div>{detailFields.map(key => <div key={key}><dt>{labels[key]}</dt><dd>{shown(draft[key])}</dd></div>)}</dl>
     {showMaterials && <MaterialList items={draft.items} />}
   </>;
@@ -348,7 +350,7 @@ function DraftEditor({ latest: serverRecord, data, initialStep, initialAutofill,
   const draftActions = <>
     <Link className="button secondary" href={latest ? `/requests/${latest.id}` : "/requests"} onClick={() => { if (!latest) choosePdf(null); }}>Cancel</Link>
     {formEditable && <button className="button secondary" type="submit" form="mrf-draft-form" disabled={busy || workflowLocked || checkingExtraction || browserPending || !project?.code || (!uncertain && (stale || conflict || extractionStale || projectChanged && (!projectCorrectable || filePending)))}>{busy ? "Saving…" : uncertain ? "Retry same save" : projectChanged ? "Save project change" : "Save draft"}</button>}
-    {step === 2 && autofillAction}
+    {autofillAction}
   </>;
   const backAction = step > 0 && !documentsOnly && <button type="button" className="button secondary"
     disabled={navigationLocked} onClick={() => changeStep(step - 1)}>Back</button>;
@@ -367,7 +369,6 @@ function DraftEditor({ latest: serverRecord, data, initialStep, initialAutofill,
       selectedFileControls={<>
         {proof && !browserFile && <p role="status">Select the same PDF to submit the saved autofill.</p>}
         {browserStale && <p role="status">The PDF or project changed. Clear the old autofill to continue manually or extract again. Your edits will stay.</p>}
-        {step === 0 && proof && autofillAction}
         <InlineError message={fingerprintError} />
         {step === 0 && intakeAvailable && browserFile && selectedHash && !proof && !appliedExtraction && <BrowserMrfExtraction key={`${latest.version}:${selectedHash}`}
           file={browserFile} sha256={selectedHash} mrfId={latest.id} version={latest.version} projectName={project?.name ?? ""}
@@ -428,16 +429,16 @@ function DraftEditor({ latest: serverRecord, data, initialStep, initialAutofill,
         setLocal({ draft: latest.draft, version: latest.version, dirty: false }); setConflict(false); setError("");
         setAppliedExtraction(null); setBrowserProof(undefined); setSelectedProject(null); setExtractionStale(false); operation.current = null;
       }}>Discard my input and use saved draft</button></section>}
-      {appliedExtraction && (step !== 2 || oldAutofill) && <div className="mrf-extraction-notice">
-        {oldAutofill && <p role="status">The draft, PDF or autofill changed. Clear the old autofill to keep working on your other edits.</p>}
-        {step !== 2 && autofillAction}
-      </div>}
+      {(appliedExtraction && oldAutofill || step === 1 && browserStale) &&
+        <p role="status">The draft, PDF or autofill changed. Clear the old autofill to keep working on your other edits.</p>}
       {!project?.code && <p role="status">Choose an assigned project with a configured document code before saving.</p>}
     </form>
     {step === 2 && <>
-      <section className="panel mrf-review-summary" aria-labelledby="mrf-review-details">
-        <div className="mrf-aligned-row"><h3 id="mrf-review-details">Request details</h3>{formEditable && <button type="button" className="text-link" disabled={navigationLocked} onClick={() => changeStep(0)}>Edit details</button>}</div>
-        <DraftSummary draft={draft} projectId={projectId} data={data} showMaterials={false} />
+      <section className="mrf-review-summary" aria-labelledby="mrf-review-details">
+        <div className="mrf-aligned-row"><h2 id="mrf-review-details">Request details</h2>{formEditable && <button type="button" className="text-link" disabled={navigationLocked} onClick={() => changeStep(0)}>Edit details</button>}</div>
+        <div className="panel">
+          <DraftSummary draft={draft} projectId={projectId} data={data} showMaterials={false} formLayout />
+        </div>
       </section>
       <section className="panel mrf-review-summary" aria-labelledby="mrf-review-materials">
         <div className="mrf-aligned-row"><h3 id="mrf-review-materials">Materials</h3>{formEditable && <button type="button" className="text-link" disabled={navigationLocked} onClick={() => changeStep(1)}>Edit materials</button>}</div>

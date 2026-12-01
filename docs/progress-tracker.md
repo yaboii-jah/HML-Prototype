@@ -18,6 +18,11 @@
 - On 2026-12-01, the user confirmed the signed-in Site Personnel walkthrough passed on desktop and phone. It covered saving a draft, previewing the supporting PDF, adding a blank and a copied material, and completing upload, verification, and submission. The wizard redesign and final alignment fix passed focused lint, the production build, and isolated desktop and phone Edge checks.
 - Disposable CI and signed-in browser automation remain deferred. Update the older fixtures that expect separate upload buttons to use the submission-time upload flow before running them.
 
+## Step 6.1 manual sign-off
+
+- On 2026-12-01, the user confirmed the signed-in Site Personnel walkthrough passed on desktop and phone. It covered saving a draft, previewing the supporting PDF, adding a blank and a copied material, and completing upload, verification, and submission. The wizard redesign and final alignment fix passed focused lint, the production build, and isolated desktop and phone Edge checks.
+- Disposable CI and signed-in browser automation remain deferred. Update the older fixtures that expect separate upload buttons to use the submission-time upload flow before running them.
+
 ## In Progress
 
 - The Supporting PDF redesign groups each file with its actions, progress, and recovery. Isolated Edge previews covered six uploader states in light and dark from 320 to 1920 px, including phone keyboard focus and reduced motion. The production build passed.
