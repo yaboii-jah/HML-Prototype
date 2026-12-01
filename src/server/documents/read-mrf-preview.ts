@@ -30,7 +30,10 @@ export async function readMrfFormPreview(request: Request, id: string) {
     if (form.stale === true) throw new DocumentHttpError(409, "The saved request or its documents changed. Refresh to open the current form.");
     const draft = parseMrfDraft(form.draft);
     if (!draft || typeof form.ref !== "string" || typeof form.projectName !== "string" || typeof form.projectLocation !== "string"
-      || form.sourceName !== null && typeof form.sourceName !== "string") throw Error("Invalid preview projection");
+      || form.sourceName !== null && typeof form.sourceName !== "string") {
+      console.error("MRF preview received an invalid saved form.");
+      return Response.json({ error: "The MRF preview could not be generated. Try again." }, { status: 503, headers });
+    }
     const items = draft.items.map(item => ({ ...item, quantity: item.quantity ?? "" }));
     const documents = form.sourceName ? [{ type: "Supporting PDF", name: form.sourceName }] : [];
     const bytes = await generateMrfPdf({ ...draft, ref: form.ref, items, documents }, form.projectName, form.projectLocation, undefined, undefined, true);
@@ -42,6 +45,7 @@ export async function readMrfFormPreview(request: Request, id: string) {
     if (error instanceof ServiceCommandError && error.code === "42501") {
       return Response.json({ error: "MRF form unavailable." }, { status: 403, headers });
     }
+    console.error("MRF preview failed.", error instanceof ServiceCommandError ? error.code : error instanceof Error ? error.name : "unknown");
     return Response.json({ error: "The MRF preview could not be generated. Try again." }, { status: 503, headers });
   }
 }

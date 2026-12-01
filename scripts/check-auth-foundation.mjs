@@ -343,6 +343,9 @@ export async function checkAuthFoundation({ api, anon, secret, mailpit, sql, env
     for (const browser of browsers) browser.assertIsolated();
     checks.push('isolation');
     console.log('Real-account browser, session revocation, role, bootstrap and captured-email checks passed.');
+  } catch (error) {
+    for (const line of serverLog.split('\n').filter(line => line.startsWith('MRF preview '))) console.error(line);
+    throw error;
   } finally {
     const cleanup = await Promise.allSettled(browsers.map(browser => browser.close()));
     server.kill(); await Promise.race([stopped, delay(5000)]);
