@@ -25,9 +25,10 @@ Use this companion to track the steps toward production. See the [progress track
 
   Units 5.1 and 5.2 passed on 2026-11-25. The 5.3 follow-up passed automated and Staging verification on 2026-11-27 and awaits the user's hands-on review. See the [tracker for evidence](progress-tracker.md#in-progress).
 
-- [ ] **6. Convert the UI to Tailwind.**
-  Done when the agreed screens use Tailwind/shared tokens and pass responsive, accessibility and workflow checks.
+- [ ] **6. Redesign the UI and agreed workflows.**
+  Done when the agreed screens use Tailwind and shared tokens, pass responsive, accessibility and workflow checks, and any agreed workflow changes and associated migrations pass their scoped verification.
   During scope review, revisit the app's overall look and feel based on feedback from the 4.15 review.
+  Use the [Step 6 walkthrough guide](step-6-walkthrough.md) to revisit each process.
 
 - [ ] **7. Verify staging, backups, monitoring and staff acceptance.**
   Done when release blockers are resolved and staging, restore, monitoring and staff-acceptance evidence is recorded, including real invitation/recovery email delivery from a verified sender and company-owned production services.

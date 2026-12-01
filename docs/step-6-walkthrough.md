@@ -1,0 +1,43 @@
+# Step 6 UI walkthrough guide
+
+Use this checklist to revisit one process at a time for the Step 6 redesign. Open record pages from their lists. Bracketed path segments represent record IDs.
+
+Commit each major Step 6 change separately after focused local checks. Record any pending manual or CI verification in the progress tracker.
+
+The substeps map today's app. During each walkthrough, decide whether it needs a UI refresh, a workflow redesign, or a redesign with migration. Review affected handoffs together when a change spans substeps.
+
+For a proposed migration, define the new workflow and how existing records, in-flight work, permissions, and audit history carry forward. Scope rollout, recovery, and verification for that change.
+
+## Material requests and sourcing
+
+- [ ] **6.1 Create and submit an MRF** — Site Personnel. **Material requests** (`/requests`) → `/requests/new` → `/requests/[id]/edit`. On desktop and phone, preview a PDF, save the draft, add a blank and a copied material, and watch upload, verification and submission.
+- [ ] **6.2 Review and correct an MRF** — Project Manager → Site Personnel. **Request detail** (`/requests/[id]`) → **Edit draft**. Review approve, return, reject, resubmission, archive status, and history.
+- [ ] **6.3 Choose how to source materials** — Procurement. **Request detail → Procurement**. Review remaining demand and the four links for stock, quotations, comparison and awards, and PO preparation.
+
+## Stock-transfer branch
+
+- [ ] **6.4 Source stock from another project** — Procurement → requesting and source Site Personnel. **Check site stock** (`/stock-transfers/source/[id]`) → **Stock transfers** (`/stock-transfers`) → **Transfer detail** (`/stock-transfers/[id]`). Review matching, suitability, and release.
+- [ ] **6.5 Transfer and receive stock** — Logistics → Procurement for warehouse stops → destination Site Personnel → Accounting. **Transfer detail**. Review trip planning, dispatch, forwarding, receipt, shortages, posting, and evidence review.
+
+## Purchasing branch
+
+- [ ] **6.6 Maintain suppliers and capture quotes** — Procurement. **Suppliers** (`/suppliers`, `/suppliers/[supplierId]`) and **Request → Upload & review** (`/requests/[id]/quotes`, `/requests/[id]/quotes/[quoteId]`). Review supplier status, manual and AI intake, originals, financial review, finalization, and revisions.
+- [ ] **6.7 Compare offers, award quantities, and prepare POs** — Procurement. **Request → Compare & award / PO preparation** (`/requests/[id]/purchasing`) → **Purchase orders** (`/purchase-orders`, `/purchase-orders/[id]`). Review comparisons, split awards, draft preparation, and submission.
+- [ ] **6.8 Review and issue POs** — Accounting → Procurement. **Accounting** (`/accounting`, `/accounting/[poId]`) → **Purchase order detail**. Review budget and terms, approval decisions, approved PDF, supplier sending, and issuance.
+- [ ] **6.9 Coordinate payments and clear dispatch** — Finance → Accounting. **Finance** (`/finance`, `/finance/[poId]`) → **Accounting PO**. Review payment plans, balances, proof, installments, reversals, no-cash confirmation, and clearance.
+- [ ] **6.10 Deliver and receive purchased materials** — Logistics → Procurement for warehouse stops → Site Personnel → Accounting. **Deliveries** (`/deliveries`) → **Register delivery** (`/deliveries/new`) → **Delivery detail** (`/deliveries/[id]`). Review pending and saved loads, partial schedules, direct and warehouse routes, dispatch, receipt, shortages, posting, and evidence.
+
+## Inventory and monitoring
+
+- [ ] **6.11 Manage inventory and record usage** — Site Personnel and Accounting. **Site inventory** (`/inventory`, `/inventory/[siteId]/[materialId]`), **Unrecorded stock** (`/inventory?view=stock-reports`), and **Usage entries** (`/inventory?view=usage`, `/inventory/usage/new`, `/inventory/usage/[entryId]`). Review balances, movement history, opening stock, corrections, and usage.
+- [ ] **6.12 Reconcile and monitor outcomes** — Project Manager and authorized staff. **Consumption** (`/inventory?view=consumption`) → **Operations reports** (`/reports`) → **Request detail**. Review reconciliation, CSV export, exceptions, financial summaries, and request progress.
+
+## Shared and setup screens
+
+- [ ] **6.13 Sign in and recover access** — All staff. **Sign in** (`/sign-in`), **Choose role** (`/choose-role`), and the invitation or recovery link (`/auth/confirm`). Review valid and expired links.
+- [ ] **6.14 Use the dashboard and navigation** — Each staff role. **Dashboard** (`/dashboard`). Review Ready and Waiting actions, request progress, the bell, desktop sidebar, mobile menu, account dialog, role switching, theme, and sign-out.
+- [ ] **6.15 Manage projects and scopes** — Administrator and Project Manager, plus the assigned Site Personnel view. **Projects** (`/projects`, `/projects/[siteId]`). Review project setup, document code, budgets, scope allocations, Drive setup, and history.
+- [ ] **6.16 Manage users and access** — Administrator. **Users** (`/admin`). Review filters, invitations, role and project assignments, activation, deactivation, recovery, and history.
+- [ ] **6.17 Browse and review documents** — Authorized staff. **Google Drive** (`/google-drive`) and document panels in the workflows above. Review mapped folders, uploads, previews, downloads, archive status, and retries.
+
+Across walkthroughs, check consistent spacing within components and clear separation between sections. Review desktop and phone layouts, keyboard access, loading and empty screens, validation, access denial, and save recovery. Include the redirects (`/`, `/purchase-orders/[id]/edit`) and unavailable screens (`/admin/maintenance`, `/demo-files/[fileId]`) in the navigation pass.

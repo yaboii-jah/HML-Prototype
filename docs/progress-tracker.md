@@ -11,6 +11,7 @@
 
 - Verify supplier extraction before quote-only draft creation and review the remaining autofill in the quotation editor.
 - The tracker now owns the planned unit sequence. The completed Step 4 guide is retired. The [architecture](architecture.md#operational-migration-contracts) and [completion evidence](#completed) retain its durable requirements and outcomes.
+- Step 6 will revisit the workspace process by process and scope the Tailwind UI redesign, any workflow restructuring, and any migrations those changes require. Start with **6.1 Create and submit an MRF** in the [Step 6 walkthrough guide](step-6-walkthrough.md).
 
 ## In Progress
 
