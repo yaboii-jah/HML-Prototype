@@ -123,6 +123,7 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   await click(browser, 'Save and submit');
   await browser.wait(`return location.pathname==='/requests/${mrf}'`);
   await logout(second); await login(second, manager); await second.navigate(`/requests/${mrf}`);
+  await second.wait("return !!document.querySelector('.mrf-supporting-gallery')");
   assert.equal(await second.run("return [...document.querySelectorAll('button')].some(b=>b.textContent==='Reject MRF')"), false);
   await click(second, 'Approve MRF');
   await until(async () => (await current(mrf)).procurementReady, 'corrected archive completion');
