@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { useRouter } from "next/navigation";
 import { mrfWorkflowAction } from "@/app/(workspace)/requests/actions";
 import { useFoundationRealtime } from "@/src/app-state/FoundationRealtime";
-import { Field, InlineError } from "@/src/components/ui/Primitives";
+import { Badge, Field, InlineError } from "@/src/components/ui/Primitives";
 import { mrfEditable, mrfStatusLabel, mrfUnderReview } from "@/src/domain/requests/workflow";
 import type { MrfDraft, SavedMrf } from "@/src/domain/requests/drafts";
 import type { BrowserAutofill } from "@/src/domain/requests/extraction";
@@ -14,12 +14,13 @@ import type { MrfPdfFeedback } from "./MrfPdfPicker";
 
 export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = saved.version, disabled = false, readOnly = false,
   extractionProposalId, browserAutofill, selectedPdfName, prepareAttachment, onExtractionStale, onSubmitted, onPendingChange,
-  confirmAutofill = false, reviewedFile, beforeSubmit, onFileFeedback, submitRef }: {
+  confirmAutofill = false, reviewedFile, beforeSubmit, onFileFeedback, submitRef, wizardActions }: {
   saved: SavedMrf; role: string; draft?: MrfDraft; expectedVersion?: string; disabled?: boolean; onSubmitted?: () => void; onPendingChange?: (pending: boolean) => void;
   extractionProposalId?: string; onExtractionStale?: () => void;
   readOnly?: boolean; confirmAutofill?: boolean; reviewedFile?: File | null; beforeSubmit?: () => boolean;
   browserAutofill?: BrowserAutofill | null; selectedPdfName?: string; prepareAttachment?: (report: (status: MrfUploadStatus) => void) => Promise<DocumentsView>;
   onFileFeedback?: (feedback: MrfPdfFeedback) => void; submitRef?: Ref<HTMLButtonElement>;
+  wizardActions?: { leading: ReactNode; back: ReactNode; feedback: ReactNode };
 }) {
   const { data, error: documentError } = useDocuments(`mrfId=${encodeURIComponent(saved.id)}`);
   const live = useFoundationRealtime(), router = useRouter();
@@ -83,8 +84,46 @@ export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = 
   const submitDisabled = locked || confirmAutofill && !confirmed || !prepareAttachment && (!data?.current || !!data.uploads.length);
   const fileError = fileFailure && fileFailure.file === reviewedFile ? fileFailure.message : "";
   useEffect(() => {
-    onFileFeedback?.({ status: busy && editable ? uploadStatus ?? { phase: "submitting" } : null, error: fileError, retryable: !submitDisabled });
+    onFileFeedback?.({ status: busy && editable ? uploadStatus : null, error: fileError, retryable: !submitDisabled });
   }, [onFileFeedback, busy, editable, uploadStatus, fileError, submitDisabled]);
+  const submit = editable && <button ref={submitRef} type="button" className="button primary" disabled={submitDisabled}
+    onClick={() => { if (!beforeSubmit || beforeSubmit()) void run("submitMrf"); }}>Save and submit</button>;
+  const confirmationRow = confirmAutofill && <label className="mrf-autofill-confirmation">
+    <input type="checkbox" disabled={locked} checked={confirmed} onChange={event => setConfirmation(event.target.checked
+      ? { draft, revision: data?.revision, file: reviewedFile, version: expectedVersion } : undefined)} />
+    <span>I checked the AI-filled details and materials against the supporting PDF.</span>
+  </label>;
+  const recovery = <>
+    {stale && !uncertain && <div role="status"><p>The request changed. Review its current form, PDF and history before continuing.</p><button type="button" className="button secondary" onClick={() => { setReviewedVersion(saved.version); setError(""); }}>I reviewed the current request</button></div>}
+    <InlineError message={error || documentError} />
+    {uncertain && <button type="button" className="button secondary" disabled={busy} onClick={() => void run(String(operation.current?.type))}>Retry same MRF action</button>}
+  </>;
+  const history = <ol>{saved.history.map(event => <li key={event.id}>
+    <p><strong>{event.action.replaceAll("_", " ")}</strong> · {event.actorName} ({event.actorRole}) · <time dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</time></p>
+    {event.reason && <p>{event.reason}</p>}
+  </li>)}</ol>;
+  if (wizardActions) return <>
+    <section className="panel mrf-submit-panel" aria-labelledby="mrf-review-heading">
+      <div className="mrf-aligned-row">
+        <h2 id="mrf-review-heading">Submit for review</h2>
+        <Badge value={saved.status}>{mrfStatusLabel(saved)}</Badge>
+      </div>
+      {editable && <p>Check the supporting PDF, request details, and materials before submitting.</p>}
+      {editable && confirmationRow}
+      {!!data?.uploads.length && !prepareAttachment && <p role="status">Finish or cancel unfinished uploads before submitting.</p>}
+      <div className="form-actions request-wizard-actions">
+        <div>{wizardActions.leading}</div>
+        <div>{wizardActions.back}{submit}</div>
+      </div>
+      {busy && !uploadStatus && <p role="status">Submitting request…</p>}
+      {wizardActions.feedback}
+      {recovery}
+    </section>
+    {saved.history.length > 0 && <details className="panel mrf-review-history">
+      <summary>Review history</summary>
+      {history}
+    </details>}
+  </>;
   return <section className="panel" aria-labelledby="mrf-review-heading">
     <h2 id="mrf-review-heading">Submission and review</h2>
     <p role="status">{mrfStatusLabel(saved)}</p>
@@ -93,13 +132,8 @@ export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = 
       <p>Submit a funded scope, complete material requirements and one verified supporting PDF. Printed names remain separate from the people submitting and reviewing.</p>
       {!onFileFeedback && <p>PDF for submission: {selectedPdfName ?? data?.current?.name ?? "No validated supporting PDF"}</p>}
       {!!data?.uploads.length && !prepareAttachment && <p role="status">Finish or cancel unfinished uploads before submitting.</p>}
-      {confirmAutofill && <label className="mrf-autofill-confirmation">
-        <input type="checkbox" disabled={locked} checked={confirmed} onChange={event => setConfirmation(event.target.checked
-          ? { draft, revision: data?.revision, file: reviewedFile, version: expectedVersion } : undefined)} />
-        <span>I checked the AI-filled details and materials against the supporting PDF.</span>
-      </label>}
-      <button ref={submitRef} type="button" className="button primary" disabled={submitDisabled}
-        onClick={() => { if (!beforeSubmit || beforeSubmit()) void run("submitMrf"); }}>Save and submit</button>
+      {confirmationRow}
+      {submit}
     </>}
     {(reviewing || reopening) && <Field label={reopening ? "Correction reason" : "Reason for return or rejection"}>
       <textarea value={reason} minLength={5} maxLength={4000} disabled={busy || uncertain} onChange={event => setReason(event.target.value)} />
@@ -111,7 +145,6 @@ export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = 
     </div>}
     {reopening && <button type="button" className="button secondary" disabled={locked || reason.trim().length < 5} onClick={() => void run("openCorrection")}>Open correction</button>}
     {saved.status === "approved" && <p>{saved.procurementReady ? "Current approved archive complete." : saved.correctionKind ? "Procurement is paused during correction." : "Approval recorded. Procurement waits for the approved PDF pair to finish archiving."}</p>}
-    {stale && !uncertain && <div role="status"><p>The request changed. Review its current form, PDF and history before continuing.</p><button type="button" className="button secondary" onClick={() => { setReviewedVersion(saved.version); setError(""); }}>I reviewed the current request</button></div>}
     {busy && (!editable || !onFileFeedback) && <div className="mrf-submit-progress">
       {uploadStatus && selectedPdfName && <strong>{selectedPdfName}</strong>}
       <p role="status">{uploadStatus?.phase === "preparing" ? "Preparing PDF…"
@@ -121,12 +154,8 @@ export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = 
       {uploadStatus?.phase === "uploading" && <progress aria-label="Supporting PDF upload progress" max={100} value={uploadStatus.percent} />}
       {editable && uploadStatus?.phase !== "uploading" && <div className="mrf-progress-wait" aria-hidden="true"><span /></div>}
     </div>}
-    <InlineError message={error || documentError} />
-    {uncertain && <button type="button" className="button secondary" disabled={busy} onClick={() => void run(String(operation.current?.type))}>Retry same MRF action</button>}
+    {recovery}
     <h3>Review history</h3>
-    {saved.history.length ? <ol>{saved.history.map(event => <li key={event.id}>
-      <p><strong>{event.action.replaceAll("_", " ")}</strong> · {event.actorName} ({event.actorRole}) · <time dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</time></p>
-      {event.reason && <p>{event.reason}</p>}
-    </li>)}</ol> : <p>No submissions or review decisions yet.</p>}
+    {saved.history.length ? history : <p>No submissions or review decisions yet.</p>}
   </section>;
 }

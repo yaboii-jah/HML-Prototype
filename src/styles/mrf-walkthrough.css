@@ -263,8 +263,8 @@
   @apply m-0 mt-1 text-sm;
 }
 
-.mrf-change-pdf {
-  @apply mt-2;
+.mrf-dropzone[hidden] {
+  display: none;
 }
 
 @media (max-width: 34rem) {
@@ -378,8 +378,36 @@
   @apply my-3 flex items-start gap-2;
 }
 
-.mrf-walkthrough .mrf-review-summary .panel-heading:not(:first-child) {
-  @apply mt-5;
+.mrf-review-summary,
+.mrf-submit-panel,
+.mrf-submit-step,
+.mrf-review-history ol {
+  @apply grid min-w-0 gap-4;
+}
+
+.mrf-walkthrough :is(.mrf-review-summary, .mrf-submit-panel) .mrf-aligned-row {
+  @apply flex-row flex-wrap items-center justify-between;
+}
+
+.mrf-submit-panel > p {
+  @apply m-0;
+}
+
+.mrf-submit-panel .mrf-autofill-confirmation {
+  @apply m-0 min-h-11 cursor-pointer items-center gap-3 rounded-lg border p-3;
+  border-color: var(--line);
+}
+
+.mrf-submit-panel .mrf-autofill-confirmation input {
+  @apply m-0 size-4 shrink-0;
+}
+
+.mrf-review-history summary {
+  @apply cursor-pointer font-semibold;
+}
+
+.mrf-review-history ol {
+  @apply mt-3 ps-5;
 }
 
 .mrf-walkthrough .mrf-pdf-step[hidden],

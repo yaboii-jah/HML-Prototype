@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useState, type ReactNode, type Ref } from "react";
 import { RecordModal } from "@/src/components/ui/RecordModal";
 import { PdfDocumentViewer } from "@/src/components/PdfDocumentViewer";
 import { InlineError } from "@/src/components/ui/Primitives";
@@ -63,8 +63,9 @@ export function useMrfTabFiles() {
   return tab;
 }
 
-export function MrfPdfPicker({ file, onSelect, disabled = false, feedback, retry }: {
+export function MrfPdfPicker({ file, onSelect, disabled = false, feedback, retry, inputRef, showDropzone = true, allowClear = showDropzone, changeAction }: {
   file: File | null; onSelect?: (file: File | null) => void; disabled?: boolean; feedback?: MrfPdfFeedback; retry?: () => void;
+  inputRef?: Ref<HTMLInputElement>; showDropzone?: boolean; allowClear?: boolean; changeAction?: ReactNode;
 }) {
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -83,12 +84,12 @@ export function MrfPdfPicker({ file, onSelect, disabled = false, feedback, retry
     onSelect(candidate);
   };
   return <>
-    {onSelect && !feedback?.status && <div className="mrf-dropzone" data-dragging={dragging} data-disabled={disabled}
+    {onSelect && !feedback?.status && <div className="mrf-dropzone" hidden={!showDropzone} data-dragging={dragging} data-disabled={disabled}
       onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = disabled ? "none" : "copy"; if (!disabled) setDragging(true); }}
       onDragLeave={() => setDragging(false)}
       onDrop={event => { event.preventDefault(); setDragging(false); choose(event.dataTransfer.files); }}>
       <label>
-        <input type="file" accept="application/pdf,.pdf" aria-describedby={hint} disabled={disabled}
+        <input ref={inputRef} type="file" accept="application/pdf,.pdf" aria-describedby={hint} disabled={disabled}
           onChange={event => { choose(event.currentTarget.files); event.currentTarget.value = ""; }} />
         <MrfPdfIcon upload />
         <span>{dragging ? "Drop PDF here" : <>{file ? "Drop a replacement or " : "Drag and drop or "}<strong>Browse PDF</strong></>}</span>
@@ -100,7 +101,8 @@ export function MrfPdfPicker({ file, onSelect, disabled = false, feedback, retry
       : `${(file.size / 1024 / 1024).toFixed(1)} MiB`} status={feedback?.status ? "Supporting PDF" : "Selected in this tab"}
       feedback={feedback} retry={retry} actions={<>
         <button type="button" className="button secondary" onClick={() => setPreview({ file, url: URL.createObjectURL(file) })}>Preview PDF</button>
-        {onSelect && <button type="button" className="button secondary" disabled={disabled} onClick={() => { setError(""); onSelect(null); }}>Clear selection</button>}
+        {changeAction}
+        {onSelect && allowClear && <button type="button" className="button secondary" disabled={disabled} onClick={() => { setError(""); onSelect(null); }}>Clear selection</button>}
       </>} />}
     <RecordModal open={!!preview && preview.file === file} title={preview?.file.name ?? "PDF preview"} onClose={() => setPreview(null)}>
       {preview && preview.file === file && <div className="mrf-pdf-preview"><PdfDocumentViewer blob={preview.file} fileName={preview.file.name} sourceUrl={preview.url} /></div>}

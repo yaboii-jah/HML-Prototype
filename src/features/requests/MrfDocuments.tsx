@@ -53,11 +53,12 @@ export type MrfUploadStatus = { phase: "preparing" | "verifying" } | { phase: "u
 export type MrfSubmissionPdf = { prepare: (report: (status: MrfUploadStatus) => void) => Promise<DocumentsView> };
 
 export function MrfDocuments({ mrfId, editable: permitted, archiveManager = false, onPendingFile, extraction,
-  deferredUpload, submissionPdf, onFileSelected, selectedFileControls, onUploadStarted, localFile, localFileHash, allowSelection, selectionDisabled, feedback, retrySubmission }: {
+  deferredUpload, submissionPdf, onFileSelected, selectedFileControls, onUploadStarted, localFile, localFileHash, allowSelection, selectionDisabled, feedback, retrySubmission, pickerRef, onChangePdf }: {
   mrfId: string; editable: boolean; archiveManager?: boolean; onPendingFile?: (pending: boolean) => void; extraction?: (revision: string) => ReactNode;
   deferredUpload?: boolean; submissionPdf?: Ref<MrfSubmissionPdf>; onFileSelected?: (file: File | null) => void;
   selectedFileControls?: ReactNode; onUploadStarted?: () => void; localFile?: File | null; allowSelection?: boolean; selectionDisabled?: boolean;
   feedback?: MrfPdfFeedback; retrySubmission?: () => void; localFileHash?: string;
+  pickerRef?: Ref<HTMLInputElement>; onChangePdf?: () => void;
 }) {
   const { data, error: readError, load, refresh } = useDocuments(`mrfId=${encodeURIComponent(mrfId)}`);
   const editable = permitted && data?.editable === true;
@@ -163,14 +164,17 @@ export function MrfDocuments({ mrfId, editable: permitted, archiveManager = fals
   const current = data?.current;
   const issues = data?.jobs.filter(job => job.kind !== "archive") ?? [];
   const issueCount = issues.filter(job => job.state === "failed" || job.state === "paused").length;
+  const changeAction = editable && onChangePdf && <button type="button" className="button secondary"
+    disabled={busy || uncertain || selectionDisabled} onClick={onChangePdf}>Change PDF</button>;
   return <section className="panel mrf-documents mrf-uploader" aria-labelledby="supporting-pdf-heading">
     <header className="mrf-uploader-header">
       <h2 id="supporting-pdf-heading" ref={supportingPdfHeading} tabIndex={-1}>Supporting PDF</h2>
       <p>Combine the source MRF, key plan and work scope in one PDF.</p>
     </header>
     {!data && !readError && <p role="status">Loading document status…</p>}
-    {(file || editable && allowSelection) && <MrfPdfPicker file={file} feedback={feedback} retry={retrySubmission}
-      onSelect={editable && allowSelection && onFileSelected ? selected => {
+    {(file || editable && (allowSelection || onChangePdf)) && <MrfPdfPicker file={file} feedback={feedback} retry={retrySubmission}
+      inputRef={pickerRef} showDropzone={allowSelection} allowClear={allowSelection || !!onChangePdf} changeAction={changeAction}
+      onSelect={editable && (allowSelection || onChangePdf) && onFileSelected ? selected => {
         setSelectionRevision(data?.revision ?? null);
         setError("");
         onFileSelected(selected);
@@ -180,9 +184,13 @@ export function MrfDocuments({ mrfId, editable: permitted, archiveManager = fals
         previous={!!file} feedback={file ? undefined : feedback} retry={retrySubmission} actions={<>
           <button type="button" className="button secondary" onClick={() => setPreview({ mrfId, id: current.id, title: current.name })}>Preview PDF</button>
           <a className="button secondary" download href={`/api/mrf-documents/files/${current.id}?download=1`}>Download PDF</a>
+          {!file && changeAction}
         </>} />
     </div>}
-    {data && !file && !current && !allowSelection && <p>No supporting PDF selected.</p>}
+    {data && !file && !current && !allowSelection && changeAction && <div>
+      <button type="button" className="button secondary" disabled={busy || uncertain || selectionDisabled} onClick={onChangePdf}>Choose PDF</button>
+    </div>}
+    {data && !file && !current && !allowSelection && !onChangePdf && <p>No supporting PDF selected.</p>}
     {editable && !data?.folder && <p role="status">Set up the project document folder before submitting.</p>}
     {editable && file && allowSelection && !feedback?.status && <p className="mrf-file-note">Selected files stay in this tab until submission.</p>}
     {deferredUpload && selectedFileControls}

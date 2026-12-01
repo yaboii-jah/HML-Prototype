@@ -330,6 +330,28 @@ function DraftEditor({ latest: serverRecord, data, initialStep, initialAutofill,
   const navigationLocked = busy || uncertain || workflowLocked || browserPending;
   const [fileFeedback, setFileFeedback] = useState<MrfPdfFeedback>();
   const submitButton = useRef<HTMLButtonElement>(null);
+  const pdfInput = useRef<HTMLInputElement>(null);
+  const changePdf = () => {
+    if (!documentsOnly) changeStep(0);
+    pdfInput.current?.click();
+  };
+  const undoAppliedExtraction = () => {
+    if (!appliedExtraction) return;
+    setLocal({ draft: removeMrfProposal(draft, appliedExtraction), version: expected, dirty: true });
+    setAppliedExtraction(null); setExtractionStale(false); setError(""); operation.current = null;
+  };
+  const oldAutofill = browserStale || extractionStale || !!appliedExtraction && (stale || deferredUpload && !!browserFile);
+  const autofillAction = (proof || appliedExtraction) && <button type="button" className="button secondary"
+    disabled={navigationLocked} onClick={proof ? discardBrowserAutofill : undoAppliedExtraction}>
+    {oldAutofill ? "Clear old autofill" : "Undo autofill"}
+  </button>;
+  const draftActions = <>
+    <Link className="button secondary" href={latest ? `/requests/${latest.id}` : "/requests"} onClick={() => { if (!latest) choosePdf(null); }}>Cancel</Link>
+    {formEditable && <button className="button secondary" type="submit" form="mrf-draft-form" disabled={busy || workflowLocked || checkingExtraction || browserPending || !project?.code || (!uncertain && (stale || conflict || extractionStale || projectChanged && (!projectCorrectable || filePending)))}>{busy ? "Saving…" : uncertain ? "Retry same save" : projectChanged ? "Save project change" : "Save draft"}</button>}
+    {step === 2 && autofillAction}
+  </>;
+  const backAction = step > 0 && !documentsOnly && <button type="button" className="button secondary"
+    disabled={navigationLocked} onClick={() => changeStep(step - 1)}>Back</button>;
   return <div className="mrf-walkthrough mrf-wizard-page"><Link className="back-link" href="/requests">Back to material requests</Link>
     <PageHeader title={latest ? `Edit ${latest.ref}` : "New material request"} description={latest ? "Shared project draft" : "MRF number: Assigned on save"}
       actions={latest && <Badge value={latest.status}>{mrfStatusLabel(latest)}</Badge>} />
@@ -337,15 +359,15 @@ function DraftEditor({ latest: serverRecord, data, initialStep, initialAutofill,
     <div className="mrf-pdf-step" hidden={!showPdf}>
     {latest ? <MrfDocuments key={`documents-${latest.projectId}`} mrfId={latest.id} editable={editable && !projectChanged} onPendingFile={setFilePending}
       deferredUpload={deferredUpload} submissionPdf={submissionPdf}
-      localFile={browserFile} localFileHash={selectedHash} allowSelection={step === 0 || documentsOnly} selectionDisabled={navigationLocked || projectChanged}
+      localFile={browserFile} localFileHash={selectedHash} allowSelection={step === 0} selectionDisabled={navigationLocked || projectChanged}
+      pickerRef={pdfInput} onChangePdf={step === 2 ? changePdf : undefined}
       feedback={step === 2 ? fileFeedback : undefined} retrySubmission={() => submitButton.current?.click()}
       onUploadStarted={() => setOfficialUploadStarted(true)}
       onFileSelected={choosePdf}
       selectedFileControls={<>
         {proof && !browserFile && <p role="status">Select the same PDF to submit the saved autofill.</p>}
-        {browserStale && <div role="status"><p>The PDF or project changed. Clear the old autofill to continue manually or extract again. Your edits will stay.</p>
-          <button type="button" className="button secondary" disabled={busy || uncertain || workflowLocked} onClick={discardBrowserAutofill}>Clear old autofill</button></div>}
-        {proof && !browserStale && <button type="button" className="button secondary" disabled={busy || uncertain || workflowLocked} onClick={discardBrowserAutofill}>Undo autofill</button>}
+        {browserStale && <p role="status">The PDF or project changed. Clear the old autofill to continue manually or extract again. Your edits will stay.</p>}
+        {step === 0 && proof && autofillAction}
         <InlineError message={fingerprintError} />
         {step === 0 && intakeAvailable && browserFile && selectedHash && !proof && !appliedExtraction && <BrowserMrfExtraction key={`${latest.version}:${selectedHash}`}
           file={browserFile} sha256={selectedHash} mrfId={latest.id} version={latest.version} projectName={project?.name ?? ""}
@@ -371,14 +393,13 @@ function DraftEditor({ latest: serverRecord, data, initialStep, initialAutofill,
       }} /> : undefined} /> : <section className="panel mrf-uploader">
       <header className="mrf-uploader-header"><h2 id="supporting-pdf-heading" tabIndex={-1}>Supporting PDF</h2>
         <p>Combine the source MRF, key plan and work scope in one PDF.</p></header>
-      <MrfPdfPicker file={browserFile} onSelect={step === 0 ? choosePdf : undefined} disabled={navigationLocked} />
+      <MrfPdfPicker file={browserFile} onSelect={choosePdf} disabled={navigationLocked} inputRef={pdfInput}
+        showDropzone={step === 0} changeAction={step === 2 && <button type="button" className="button secondary"
+          disabled={navigationLocked} onClick={changePdf}>Change PDF</button>} />
+      {step === 2 && !browserFile && <button type="button" className="button secondary" disabled={navigationLocked} onClick={changePdf}>Choose PDF</button>}
       {step === 2 ? <p>Save the draft to assign its permanent MRF number before submitting.</p>
         : autofillConfigured && <p>Save the draft to enable optional PDF autofill.</p>}
     </section>}
-    {step === 2 && !documentsOnly && <button type="button" className="text-link mrf-change-pdf" disabled={navigationLocked} onClick={() => {
-      changeStep(0);
-      requestAnimationFrame(() => document.getElementById("supporting-pdf-heading")?.focus());
-    }}>Change supporting PDF</button>}
     </div>
     <form id="mrf-draft-form" className="form-stack request-wizard shared-mrf-editor" noValidate onSubmit={event => { event.preventDefault(); void save(); }}>
       <div className="request-step-heading mrf-aligned-row">
@@ -399,7 +420,7 @@ function DraftEditor({ latest: serverRecord, data, initialStep, initialAutofill,
             add={() => { setCopySource(""); setNewMaterial(materialValues(crypto.randomUUID())); }} />
         </section>}
       </fieldset>
-      <InlineError message={error} />
+      {(step !== 2 || !latest) && <InlineError message={error} />}
       <InlineError message={fieldError} />
       {!editable && <p role="status">This request is locked by its current workflow state. Your unsaved input remains visible. A PM must return submitted work before it can be edited.</p>}
       {latest?.correctionKind === "documents" && <p role="status">Supporting-PDF-only correction: the form and scope remain locked.</p>}
@@ -407,39 +428,37 @@ function DraftEditor({ latest: serverRecord, data, initialStep, initialAutofill,
         setLocal({ draft: latest.draft, version: latest.version, dirty: false }); setConflict(false); setError("");
         setAppliedExtraction(null); setBrowserProof(undefined); setSelectedProject(null); setExtractionStale(false); operation.current = null;
       }}>Discard my input and use saved draft</button></section>}
-      {appliedExtraction && <div className="mrf-extraction-notice">
-        {(extractionStale || stale) && <p role="status">The draft, PDF or autofill changed. Undo autofill to keep working on your other edits.</p>}
-        <button type="button" className="button secondary" disabled={busy || uncertain || workflowLocked} onClick={() => {
-          setLocal({ draft: removeMrfProposal(draft, appliedExtraction), version: expected, dirty: true });
-          setAppliedExtraction(null); setExtractionStale(false); setError(""); operation.current = null;
-        }}>Undo autofill</button>
+      {appliedExtraction && (step !== 2 || oldAutofill) && <div className="mrf-extraction-notice">
+        {oldAutofill && <p role="status">The draft, PDF or autofill changed. Clear the old autofill to keep working on your other edits.</p>}
+        {step !== 2 && autofillAction}
       </div>}
       {!project?.code && <p role="status">Choose an assigned project with a configured document code before saving.</p>}
     </form>
-    {step === 2 && <section className="panel mrf-review-summary">
-      <div className="panel-heading"><h3>Request summary</h3>{formEditable && <button type="button" className="text-link" disabled={navigationLocked} onClick={() => changeStep(0)}>Edit details</button>}</div>
-      <DraftSummary draft={draft} projectId={projectId} data={data} showMaterials={false} />
-      <div className="panel-heading"><h3>Materials</h3>{formEditable && <button type="button" className="text-link" disabled={navigationLocked} onClick={() => changeStep(1)}>Edit materials</button>}</div>
-      <MaterialList items={draft.items} />
-    </section>}
-    <div className="form-actions request-wizard-actions">
+    {step === 2 && <>
+      <section className="panel mrf-review-summary" aria-labelledby="mrf-review-details">
+        <div className="mrf-aligned-row"><h3 id="mrf-review-details">Request details</h3>{formEditable && <button type="button" className="text-link" disabled={navigationLocked} onClick={() => changeStep(0)}>Edit details</button>}</div>
+        <DraftSummary draft={draft} projectId={projectId} data={data} showMaterials={false} />
+      </section>
+      <section className="panel mrf-review-summary" aria-labelledby="mrf-review-materials">
+        <div className="mrf-aligned-row"><h3 id="mrf-review-materials">Materials</h3>{formEditable && <button type="button" className="text-link" disabled={navigationLocked} onClick={() => changeStep(1)}>Edit materials</button>}</div>
+        <MaterialList items={draft.items} />
+      </section>
+    </>}
+    {(step < 2 || !latest) && <div className="form-actions request-wizard-actions">
+      <div>{draftActions}</div>
       <div>
-        <Link className="button secondary" href={latest ? `/requests/${latest.id}` : "/requests"} onClick={() => { if (!latest) choosePdf(null); }}>Cancel</Link>
-        {formEditable && <button className="button secondary" type="submit" form="mrf-draft-form" disabled={busy || workflowLocked || checkingExtraction || browserPending || !project?.code || (!uncertain && (stale || conflict || extractionStale || projectChanged && (!projectCorrectable || filePending)))}>{busy ? "Saving…" : uncertain ? "Retry same save" : projectChanged ? "Save project change" : "Save draft"}</button>}
-      </div>
-      <div>
-        {step > 0 && !documentsOnly && <button type="button" className="button secondary" disabled={navigationLocked} onClick={() => changeStep(step - 1)}>Back</button>}
+        {backAction}
         {step < 2 && <button type="button" className="button primary" disabled={navigationLocked} onClick={() => { if (validateStep(step)) changeStep(step + 1); }}>Next</button>}
       </div>
-    </div>
+    </div>}
     <div className="mrf-submit-step" hidden={step !== 2}>
       {latest && <MrfReview key={`review-${latest.projectId}-${savedHere?.version ?? ""}`} saved={latest} role={data.role} draft={draft} expectedVersion={expected}
         extractionProposalId={appliedExtraction?.id} onExtractionStale={() => setExtractionStale(true)}
         confirmAutofill={!!(proof || appliedExtraction || savedWithAutofill)} reviewedFile={browserFile}
         onFileFeedback={setFileFeedback} submitRef={submitButton}
+        wizardActions={{ leading: draftActions, back: backAction, feedback: <InlineError message={error} /> }}
         beforeSubmit={() => {
           if (!validateStep(0) || !validateStep(1)) return false;
-          document.getElementById("supporting-pdf-heading")?.focus();
           return true;
         }}
         browserAutofill={browserProof} selectedPdfName={deferredUpload ? browserFile?.name : undefined}

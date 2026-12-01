@@ -15,6 +15,8 @@
 
 ## In Progress
 
+- On 2026-12-01, Step 6.1 reorganized Review & submit around the active PDF, request details, materials, and submission. Focused lint passed with one existing document-hook warning, and the production build and type check passed. Isolated Edge checks passed in light and dark from 320 to 1440 px, including keyboard focus, PDF replacement, document-only corrections, autofill confirmation and undo, and file and submission retries. Next is the manual Site Personnel walkthrough. Signed-in automation remains deferred.
+
 - On 2026-12-01, Step 6.1 restored the prototype-inspired Site Personnel MRF register, three-step wizard, and request detail in Tailwind. Draft saves stay on the current step, and optional early PDF autofill carries the selected file into final review. Local lint, types, all 502 tests, the production build, and the public browser suite passed. The signed-in workflow and viewport checks await disposable Linux CI and the Site Personnel walkthrough.
 
 - The Step 6.1 walkthrough follow-up puts the local PDF picker above Request details, starts the official upload at submission, and moves material copying into the Add material dialog. Focused lint and the production build with type checking passed. Manual Site Personnel review comes first. Disposable CI and automated walkthroughs are deferred at the user's request. Older browser fixtures that use separate upload buttons need updating before that run.
