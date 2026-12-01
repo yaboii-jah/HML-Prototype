@@ -488,6 +488,7 @@ async function checkFinalization({
   await logout(second);
   await login(second, manager);
   await second.navigate(`/requests/${mrf}`);
+  await second.wait("return !!document.querySelector('.mrf-supporting-gallery')");
   await click(second, "Approve MRF");
   await browser.wait(
     "return [...document.querySelectorAll('button')].some(b=>b.textContent==='Review corrected MRF'&&!b.disabled)",
