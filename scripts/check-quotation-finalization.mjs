@@ -469,6 +469,10 @@ async function checkFinalization({
     "approved MRF archive readiness",
   );
   await second.navigate(`/requests/${mrf}`);
+  await second.wait("return !!document.querySelector('.mrf-supporting-gallery')");
+  if (await second.run("return [...document.querySelectorAll('.mrf-review-panel button')].some(button=>button.textContent==='I reviewed the current request')")) {
+    await click(second, "I reviewed the current request");
+  }
   const correctionReason = '.mrf-review-panel .field textarea';
   await second.wait(`return !!document.querySelector(${JSON.stringify(correctionReason + ':not(:disabled)')})`);
   await second.fill(correctionReason, "Check corrected supporting plans");
