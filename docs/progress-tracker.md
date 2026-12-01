@@ -1,6 +1,6 @@
 # Progress Tracker
 
-**Last reviewed on 2026-11-29.** Start with the current-state sections and consult completed evidence as needed. See the [overview](project-overview.md), [architecture](architecture.md), [checklist](checklist.md) and [workflow rules](ai-workflow-rules.md).
+**Last reviewed on 2026-12-01.** Start with the current-state sections and consult completed evidence as needed. See the [overview](project-overview.md), [architecture](architecture.md), [checklist](checklist.md) and [workflow rules](ai-workflow-rules.md).
 
 ## Current Phase
 
@@ -11,17 +11,16 @@
 
 - Verify supplier extraction before quote-only draft creation and review the remaining autofill in the quotation editor.
 - The tracker now owns the planned unit sequence. The completed Step 4 guide is retired. The [architecture](architecture.md#operational-migration-contracts) and [completion evidence](#completed) retain its durable requirements and outcomes.
-- Step 6 will revisit the workspace process by process and scope the Tailwind UI redesign, any workflow restructuring, and any migrations those changes require. Start with **6.1 Create and submit an MRF** in the [Step 6 walkthrough guide](step-6-walkthrough.md).
+- Step 6 revisits the workspace process by process in the [Step 6 walkthrough guide](step-6-walkthrough.md). The [Step 6.1 manual walkthrough](#step-61-manual-sign-off) passed. Step 6.2 review and correction remains open.
+
+## Step 6.1 manual sign-off
+
+- On 2026-12-01, the user confirmed the signed-in Site Personnel walkthrough passed on desktop and phone. It covered saving a draft, previewing the supporting PDF, adding a blank and a copied material, and completing upload, verification, and submission. The wizard redesign and final alignment fix passed focused lint, the production build, and isolated desktop and phone Edge checks.
+- Disposable CI and signed-in browser automation remain deferred. Update the older fixtures that expect separate upload buttons to use the submission-time upload flow before running them.
 
 ## In Progress
 
-- On 2026-12-01, Step 6.1 reorganized Review & submit around the active PDF, request details, materials, and submission. Focused lint passed with one existing document-hook warning, and the production build and type check passed. Isolated Edge checks passed in light and dark from 320 to 1440 px, including keyboard focus, PDF replacement, document-only corrections, autofill confirmation and undo, and file and submission retries. Next is the manual Site Personnel walkthrough. Signed-in automation remains deferred.
-
-- On 2026-12-01, Step 6.1 restored the prototype-inspired Site Personnel MRF register, three-step wizard, and request detail in Tailwind. Draft saves stay on the current step, and optional early PDF autofill carries the selected file into final review. Local lint, types, all 502 tests, the production build, and the public browser suite passed. The signed-in workflow and viewport checks await disposable Linux CI and the Site Personnel walkthrough.
-
-- The Step 6.1 walkthrough follow-up puts the local PDF picker above Request details, starts the official upload at submission, and moves material copying into the Add material dialog. Focused lint and the production build with type checking passed. Manual Site Personnel review comes first. Disposable CI and automated walkthroughs are deferred at the user's request. Older browser fixtures that use separate upload buttons need updating before that run.
-
-- The Supporting PDF redesign groups each file with its actions, progress, and recovery. Isolated Edge previews covered six uploader states in light and dark from 320 to 1920 px, including phone keyboard focus and reduced motion. The production build passed. Signed-in manual review remains pending.
+- The Supporting PDF redesign groups each file with its actions, progress, and recovery. Isolated Edge previews covered six uploader states in light and dark from 320 to 1920 px, including phone keyboard focus and reduced motion. The production build passed.
 
 - The printed MRF number and project-change note now align with their action and heading on desktop and stack on phones. The wizard uses consistent gaps between sections. Focused lint, production build, and isolated light/dark layout checks from 320 to 1920 px passed.
 

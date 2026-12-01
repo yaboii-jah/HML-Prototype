@@ -401,7 +401,7 @@ function DraftEditor({ latest: serverRecord, data, initialStep, initialAutofill,
         : autofillConfigured && <p>Save the draft to enable optional PDF autofill.</p>}
     </section>}
     </div>
-    <form id="mrf-draft-form" className="form-stack request-wizard shared-mrf-editor" noValidate onSubmit={event => { event.preventDefault(); void save(); }}>
+    <form id="mrf-draft-form" className="form-stack request-wizard shared-mrf-editor" data-review={step === 2} noValidate onSubmit={event => { event.preventDefault(); void save(); }}>
       <div className="request-step-heading mrf-aligned-row">
         <h2 ref={heading} tabIndex={-1}>{steps[step]}</h2>
         {step === 0 && !projectChanged && latest && !projectCorrectable &&
