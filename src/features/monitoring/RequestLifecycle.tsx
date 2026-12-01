@@ -22,7 +22,7 @@ export function RequestLifecycle({ target, initial }: { target: string; initial:
     {error && <><InlineError message={error}/><button className="button secondary" onClick={refresh}>Retry</button></>}
     {!view && !error && <p role="status">Checking material progress…</p>}
     {view && <>
-      {view.items.length > 0 ? <Register embedded rows={view.items} unit="materials"
+      {view.items.length > 0 ? <Register embedded rows={view.items} unit="materials" scrollLabel="Material lifecycle table"
         tableClassName="monitoring-quantity-table"
         headers={<><th scope="col">Material / unit</th>{quantities.map(([title]) => <th key={title} scope="col">{title}</th>)}</>}
         renderRow={item => <tr key={item.id}><th scope="row">{item.material}<small>{item.unit}</small></th>

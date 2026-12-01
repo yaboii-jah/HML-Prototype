@@ -97,7 +97,7 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   const mrf = ok(await client.rpc('request_command', { actor: siteActor, command: { type: 'createDraft', requestId: randomUUID(), projectId: project, draft } })).record.id;
   const filePrefix = '/api/mrf-documents/files/';
   const fileReads = browser.watchRequests(filePrefix), colleagueReads = second.watchRequests(filePrefix);
-  await browser.navigate(`/requests/${mrf}/edit`); await second.navigate(`/requests/${mrf}`);
+  await browser.navigate(`/requests/${mrf}/edit?autofill=1`); await second.navigate(`/requests/${mrf}`);
   await browser.fill('input[name=sourceRef]', 'Unsaved details survive file actions');
   await browser.wait("return !!document.querySelector('.mrf-documents input[type=file]')&&!document.querySelector('.mrf-documents fieldset').disabled");
   const pdf = await PDFDocument.create(); pdf.addPage([400, 500]); const bytes = Buffer.from(await pdf.save());
@@ -162,7 +162,8 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   await uploadBytes('corrupt.pdf', Buffer.from('%PDF- this is corrupt\n%%EOF'));
   await until(async () => (await sql(`select count(*) from private.document_jobs where project_id='${project}' and kind='validate' and state='failed';`)).output.trim() === '1', 'corrupt PDF rejected');
   assert.equal((await docState(mrf)).current, current, 'Invalid replacement retained current PDF');
-  await second.wait("return !!document.querySelector('.mrf-documents input[type=file]')");
+  await second.navigate(`/requests/${mrf}/edit?step=review`);
+  await second.wait("return document.querySelector('.mrf-documents input[type=file]')?.checkVisibility()");
   await second.run(`const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob('${bytes.toString('base64')}'),c=>c.charCodeAt(0))],'kept-local.pdf',{type:'application/pdf'}));const input=document.querySelector('.mrf-documents input[type=file]');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));`);
   const large = await PDFDocument.create(); large.addPage(); await large.attach(randomBytes(3 * 1024 * 1024 + 100), 'synthetic.bin');
   const largeBytes = Buffer.from(await large.save()), resumed = await uploadBytes('resumed.pdf', largeBytes, true);
@@ -171,9 +172,10 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   await browser.wait("return document.querySelector('.document-current')?.textContent.includes('resumed.pdf')");
   assert.deepEqual(fileReads, [], 'Replacing an attachment does not open PDF bytes');
   await second.wait("return document.body.innerText.includes('The shared attachment changed after you selected this PDF')");
-  assert.equal(await second.run("return document.querySelector('.mrf-documents .primary').disabled"), true, 'File conflict requires explicit review');
+  const replacementDisabled = "return [...document.querySelectorAll('.mrf-documents button')].find(b=>b.textContent==='Upload replacement')?.disabled";
+  assert.equal(await second.run(replacementDisabled), true, 'File conflict requires explicit review');
   await second.run("[...document.querySelectorAll('button')].find(b=>b.textContent.includes('I reviewed the current attachment')).click()");
-  assert.equal(await second.run("return document.querySelector('.mrf-documents .primary').disabled"), false);
+  assert.equal(await second.run(replacementDisabled), false);
   assert.equal(await browser.run("return document.querySelector('input[name=sourceRef]').value"), 'Unsaved details survive file actions');
   for (const width of [1440, 375]) {
     await browser.call('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: width === 375 });
@@ -256,7 +258,7 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   const extractionMrf = ok(await client.rpc('request_command', { actor: siteActor, command: {
     type: 'createDraft', requestId: randomUUID(), projectId: project, draft: { ...draft, scopeId, requestDate: '', items: [existingRow] },
   } })).record.id;
-  const editPath = `/requests/${extractionMrf}/edit`;
+  const editPath = `/requests/${extractionMrf}/edit?autofill=1`;
   await browser.navigate(editPath);
   await browser.wait("return !!document.querySelector('.mrf-documents input[type=file]')");
   const bundle = await PDFDocument.create();
@@ -316,7 +318,7 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   assert.equal(await browser.run("return document.querySelector('input[name=purchaser]').value"), '');
   assert.equal(await browser.run("return document.querySelector('input[name=sourceRef]').value"), 'Manual reference');
   await clickText('Save draft');
-  await browser.wait(`return location.pathname==='/requests/${extractionMrf}'`);
+  await browser.wait("return document.querySelector('button[form=mrf-draft-form]:not(:disabled)')?.textContent==='Save draft' && document.querySelector('.request-steps [aria-current=step]')?.textContent.includes('Request details')");
   const savedAutofillDraft = await readSql(`select private.request_snapshot('${extractionMrf}');`);
   assert.equal(savedAutofillDraft.draft.items.length, 1, 'Undo removed only the appended row');
   const recover = await http('/api/mrf-extraction', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -330,6 +332,12 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   await clickText('Fill from PDF');
   await browser.wait("return document.body.innerText.includes('Filled from the PDF')");
   assert.equal(drive.gemini.inputs.length, 3, 'Recovery reused the completed job');
+  await browser.click('.request-wizard-actions button.primary');
+  await browser.wait("return document.querySelector('.request-steps [aria-current=step]')?.textContent.includes('Materials')");
+  await browser.click('.request-wizard-actions button.primary');
+  await browser.wait("return document.querySelector('.mrf-autofill-confirmation input')?.checkVisibility()");
+  assert.equal(await browser.run("return [...document.querySelectorAll('button')].find(b=>b.textContent==='Save and submit').disabled"), true);
+  await browser.click('.mrf-autofill-confirmation input');
   await browser.wait("return [...document.querySelectorAll('button')].some(b=>b.textContent==='Save and submit'&&!b.disabled)");
   await clickText('Save and submit');
   await browser.wait(`return location.pathname==='/requests/${extractionMrf}'`);
@@ -339,6 +347,32 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   assert.equal(extracted.sourceRef, 'Manual reference');
   assert.equal(extracted.requestedBy, 'Manually entered while reading');
   assert.deepEqual(extracted.items.map(item => [item.name, item.quantity]), [['Fixture Mesh', '12.125'], ['Fixture cement', '20']]);
+
+  await browser.navigate('/requests/new');
+  await browser.wait("return !!document.querySelector('select[name=projectId]')");
+  await browser.run(`const input=document.querySelector('select[name=projectId]');input.value='${project}';input.dispatchEvent(new Event('change',{bubbles:true}));`);
+  await browser.wait("return !!document.querySelector('.mrf-early-ai button:not(:disabled)')");
+  await browser.click('.mrf-early-ai button');
+  await browser.wait("return location.pathname.endsWith('/edit') && document.querySelector('.mrf-pdf-step input[type=file]')?.checkVisibility()");
+  const earlyMrf = await browser.run("return location.pathname.split('/').at(-2)");
+  await select('same-supporting.pdf', bundleBytes);
+  await browser.wait(`return !!document.querySelector('[aria-label="Fill from selected PDF"] button:not(:disabled)')`);
+  await browser.click('[aria-label="Fill from selected PDF"] button');
+  await browser.wait("return document.body.innerText.includes('Continue filling')");
+  await clickText('Continue filling');
+  await browser.wait("return document.querySelector('input[name=purchaser]')?.value==='Printed buyer'");
+  assert.equal((await docState(earlyMrf)).current, null, 'Browser autofill precedes official attachment');
+  await browser.run(`const input=document.querySelector('#mrf-field-scopeId');input.value='${scopeId}';input.dispatchEvent(new Event('change',{bubbles:true}));`);
+  await browser.fill('input[name=approvedBy]', 'Printed PM');
+  await browser.click('.request-wizard-actions button.primary');
+  await browser.click('.request-wizard-actions button.primary');
+  await browser.wait("return document.querySelector('.mrf-autofill-confirmation input')?.checkVisibility()");
+  assert.equal(await browser.run("return document.querySelector('.mrf-documents input[type=file]').files[0].name"), 'same-supporting.pdf');
+  await browser.click('.mrf-autofill-confirmation input');
+  await clickText('Save and submit');
+  await browser.wait(`return location.pathname==='/requests/${earlyMrf}'`);
+  assert.equal((await readSql(`select private.request_snapshot('${earlyMrf}');`)).status, 'submitted');
+  assert.ok((await docState(earlyMrf)).current, 'The same PDF became the official attachment');
   await logout(browser);
   const office = { email: `${randomUUID()}@example.invalid`, password: randomUUID() };
   const officeId = ok(await client.auth.admin.createUser({ ...office, email_confirm: true })).user.id;

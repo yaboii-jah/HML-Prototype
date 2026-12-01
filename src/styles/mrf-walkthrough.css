@@ -1,0 +1,374 @@
+/* Hallmark · shape: app screen · reference: ConstructSync prototype 2a97d9c */
+/* Review focus: wizard navigation, register density and responsive document controls. */
+@reference "tailwindcss";
+
+.mrf-walkthrough {
+  @apply min-w-0 w-full;
+  overflow-wrap: anywhere;
+}
+
+.mrf-wizard-page, .mrf-detail-page {
+  @apply mx-auto grid gap-4;
+  max-inline-size: 76rem;
+}
+
+.mrf-walkthrough .page-header, .mrf-walkthrough .panel-heading {
+  @apply min-w-0 flex-wrap gap-3;
+}
+
+.mrf-walkthrough .request-steps {
+  @apply mb-0 grid grid-cols-3 gap-2;
+}
+
+.mrf-walkthrough .request-steps button {
+  @apply min-w-0 justify-start whitespace-normal text-start;
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.mrf-walkthrough .request-steps button[aria-current="step"] {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 6%, var(--surface));
+}
+
+.mrf-walkthrough .request-steps button:not(:disabled):active {
+  background: color-mix(in srgb, var(--brand) 12%, var(--surface));
+}
+
+.mrf-walkthrough .request-steps button span:last-child {
+  @apply min-w-0;
+}
+
+.mrf-walkthrough .request-step-heading {
+  @apply mb-0 mt-2;
+}
+
+.mrf-wizard-page .shared-mrf-editor {
+  @apply grid gap-4;
+}
+
+.mrf-walkthrough .mrf-aligned-row {
+  @apply flex min-w-0 flex-col gap-2;
+}
+
+.mrf-walkthrough .mrf-aligned-row h2,
+.mrf-walkthrough .mrf-aligned-note {
+  @apply m-0;
+}
+
+.mrf-walkthrough .mrf-aligned-note {
+  @apply min-w-0 text-sm;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.mrf-walkthrough .mrf-extraction {
+  @apply grid min-w-0 gap-3;
+}
+
+.mrf-uploader .mrf-extraction {
+  @apply mt-0;
+}
+
+.mrf-walkthrough .mrf-extraction > :is(h3, p) {
+  @apply m-0;
+}
+
+.mrf-extraction-actions {
+  @apply flex flex-wrap gap-2;
+}
+
+@media (min-width: 40rem) {
+  .mrf-walkthrough .mrf-aligned-row {
+    @apply flex-row items-center gap-4;
+  }
+  .mrf-walkthrough .mrf-aligned-note {
+    @apply ms-auto text-end;
+  }
+}
+
+.mrf-wizard-page > .back-link,
+.mrf-wizard-page > .page-header {
+  @apply m-0;
+}
+
+.mrf-wizard-page > nav {
+  @apply my-2;
+}
+
+.mrf-uploader {
+  @apply grid min-w-0 gap-4;
+  --mrf-file-fill: color-mix(in srgb, var(--brand) 9%, var(--surface));
+  --mrf-file-outline: color-mix(in srgb, var(--brand) 27%, var(--line));
+}
+
+.mrf-uploader-header h2 {
+  @apply m-0 text-lg font-semibold;
+  text-wrap: balance;
+}
+
+.mrf-uploader-header p,
+.mrf-file-note {
+  @apply m-0 mt-1 text-sm;
+  color: var(--muted);
+}
+
+.mrf-dropzone {
+  @apply grid min-h-36 content-center gap-2 rounded-xl border border-dashed p-4 text-center;
+  border-color: var(--brand);
+  background: var(--mrf-file-fill);
+}
+
+.mrf-dropzone[data-dragging="true"],
+.mrf-dropzone:focus-within {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.mrf-dropzone[data-disabled="true"] {
+  border-color: var(--line);
+}
+
+.mrf-dropzone label {
+  @apply flex min-w-0 cursor-pointer flex-col items-center gap-2;
+}
+
+.mrf-dropzone[data-disabled="true"] label {
+  @apply cursor-not-allowed;
+}
+
+.mrf-dropzone input { @apply sr-only; }
+.mrf-dropzone strong { color: var(--brand); }
+.mrf-dropzone strong:hover { text-decoration: underline; }
+.mrf-dropzone label:active .mrf-pdf-icon { transform: translateY(1px); }
+
+.mrf-dropzone p {
+  @apply m-0 text-sm;
+  color: var(--muted);
+}
+
+.mrf-pdf-icon {
+  @apply grid size-10 shrink-0 place-items-center rounded-full border;
+  color: var(--brand);
+  border-color: var(--mrf-file-outline);
+  background: var(--surface);
+}
+
+.mrf-pdf-icon svg { @apply size-5; }
+
+.mrf-file-row {
+  @apply grid min-w-0 items-center gap-x-3 gap-y-2 rounded-xl border p-3;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  border-color: var(--mrf-file-outline);
+  background: var(--mrf-file-fill);
+}
+
+.mrf-file-row[data-previous="true"] {
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.mrf-file-row[data-failed="true"] {
+  border-color: var(--bad);
+}
+
+.mrf-file-meta > strong {
+  @apply block;
+  overflow-wrap: anywhere;
+}
+
+.mrf-file-meta > div {
+  @apply mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm;
+  color: var(--muted);
+}
+
+.mrf-file-actions {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.mrf-file-actions .button {
+  @apply min-h-9;
+}
+
+.mrf-file-feedback {
+  @apply col-span-full grid min-w-0 gap-2;
+}
+
+.mrf-file-feedback p { @apply m-0 text-sm; }
+.mrf-file-feedback .button { @apply justify-self-start; }
+
+.mrf-file-feedback progress {
+  @apply block h-2 w-full overflow-hidden rounded-full;
+  appearance: none;
+  background: var(--line);
+  accent-color: var(--brand);
+}
+
+.mrf-file-feedback progress::-webkit-progress-bar { background: var(--line); }
+.mrf-file-feedback progress::-webkit-progress-value { background: var(--brand); }
+.mrf-file-feedback progress::-moz-progress-bar { background: var(--brand); }
+
+.mrf-uploader .document-current {
+  @apply p-0;
+}
+
+.mrf-uploader .mrf-extraction,
+.mrf-document-issues {
+  @apply border-t pt-3;
+  border-color: var(--line);
+}
+
+.mrf-document-issues summary {
+  @apply cursor-pointer text-sm font-semibold;
+  color: var(--muted);
+}
+
+.mrf-change-pdf {
+  @apply mt-2;
+}
+
+@media (max-width: 34rem) {
+  .mrf-file-row { grid-template-columns: auto minmax(0, 1fr); }
+  .mrf-file-actions { @apply col-span-full; }
+  .mrf-file-actions .button { @apply min-h-11; }
+}
+
+.mrf-progress-wait {
+  @apply mt-2 h-1 overflow-hidden rounded-full;
+  background: var(--line);
+}
+
+.mrf-progress-wait span {
+  @apply block h-full w-1/3 rounded-full;
+  background: var(--brand);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mrf-progress-wait span {
+    animation: mrf-progress-sweep 1.4s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes mrf-progress-sweep {
+  from { transform: translateX(0); }
+  to { transform: translateX(200%); }
+}
+
+.mrf-add-dialog {
+  @apply grid gap-4;
+}
+
+.mrf-material-panel .register-toolbar {
+  @apply grid grid-cols-1 items-end gap-3;
+}
+
+.mrf-material-panel .register-toolbar input[type="search"] {
+  @apply w-full max-w-full;
+}
+
+.mrf-walkthrough .form-grid,
+.mrf-walkthrough .mrf-draft-summary,
+.mrf-detail-grid {
+  @apply grid min-w-0 grid-cols-1 gap-4;
+}
+
+.mrf-walkthrough :is(fieldset, .field, input, select, textarea, .panel, .register) {
+  @apply min-w-0 max-w-full;
+}
+
+.mrf-walkthrough :is(.material-add-source, .form-actions, .mrf-row-actions) {
+  @apply flex min-w-0 flex-wrap items-center gap-2;
+}
+
+.mrf-walkthrough .request-wizard-actions {
+  @apply justify-between gap-3;
+}
+
+.mrf-walkthrough .mrf-row-actions {
+  @apply flex-nowrap;
+}
+
+.mrf-walkthrough .register-scroll {
+  @apply min-w-0 max-w-full overflow-auto;
+}
+
+.mrf-walkthrough .register-scroll table {
+  min-inline-size: 36rem;
+}
+
+.mrf-walkthrough .table-primary + small {
+  @apply block;
+}
+
+.mrf-register-page .register-toolbar {
+  @apply grid grid-cols-1 items-end gap-2;
+}
+
+.mrf-walkthrough .register-toolbar input[type="search"] {
+  @apply min-w-0 max-w-full;
+}
+
+.mrf-walkthrough .register-footer {
+  @apply flex-wrap gap-2;
+}
+
+.mrf-walkthrough .record-dialog {
+  inline-size: min(44rem, calc(100% - 1rem));
+  max-inline-size: calc(100% - 1rem);
+  max-block-size: calc(100dvh - 1rem);
+}
+
+.mrf-walkthrough .record-dialog:has(.mrf-pdf-preview) {
+  inline-size: min(68rem, calc(100% - 1rem));
+}
+
+.mrf-walkthrough .record-dialog-body {
+  @apply min-h-0 overflow-auto;
+}
+
+.mrf-walkthrough .mrf-autofill-confirmation {
+  @apply my-3 flex items-start gap-2;
+}
+
+.mrf-walkthrough .mrf-review-summary .panel-heading:not(:first-child) {
+  @apply mt-5;
+}
+
+.mrf-walkthrough .mrf-pdf-step[hidden],
+.mrf-walkthrough .mrf-submit-step[hidden] {
+  display: none;
+}
+
+.mrf-walkthrough :focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+@media (min-width: 36rem) {
+  .mrf-material-panel .register-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .mrf-walkthrough .form-grid,
+  .mrf-walkthrough .mrf-draft-summary,
+  .mrf-register-page .register-toolbar {
+    @apply grid-cols-2;
+  }
+}
+
+@media (min-width: 64rem) {
+  .mrf-detail-grid {
+    @apply grid-cols-2;
+  }
+  .mrf-register-page .register-toolbar {
+    grid-template-columns: minmax(12rem, 2fr) repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 36rem) {
+  .mrf-walkthrough .request-steps button {
+    @apply min-h-16 flex-col items-center justify-center p-1 text-center;
+  }
+  .mrf-walkthrough .request-wizard-actions > div {
+    @apply flex-auto justify-start;
+  }
+}

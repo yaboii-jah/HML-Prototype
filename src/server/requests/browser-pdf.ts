@@ -13,6 +13,8 @@ import { mrfPdfCleanupWorkflow, mrfPdfExtractionWorkflow } from "@/src/server/wo
 import { mrfExtractionEnabled, mrfPdfSuggestions } from "./extraction";
 
 type Actor = Awaited<ReturnType<typeof documentActor>>;
+export const browserMrfExtractionConfigured = () => mrfExtractionEnabled()
+  && Buffer.from(process.env.GOOGLE_DRIVE_UPLOAD_TOKEN_KEY || "", "base64").length === 32;
 const worker = (target: string, action: string, leaseId?: string, patch?: unknown) =>
   serviceRpc("mrf_pdf_intake_worker", { target, action, lease_id: leaseId ?? null, patch: patch ?? null });
 
@@ -41,7 +43,7 @@ function decryptChunk(id: string, offset: number, encoded: string) {
 export async function browserPdfCommand(input: unknown, actor: Actor) {
   const raw = record(input);
   if (!raw || !["available", "begin", "status", "resume"].includes(String(raw.type))) throw new DocumentHttpError(400, "Invalid PDF extraction action.");
-  const available = mrfExtractionEnabled() && Buffer.from(process.env.GOOGLE_DRIVE_UPLOAD_TOKEN_KEY || "", "base64").length === 32;
+  const available = browserMrfExtractionConfigured();
   if (raw.type === "available" && !available) return { available: false };
   if (raw.type !== "available" && !uuid(raw.id)) throw new DocumentHttpError(400, "Select the supporting PDF again.");
   const command: Record<string, unknown> = { type: raw.type, id: raw.id, mrfId: raw.mrfId };

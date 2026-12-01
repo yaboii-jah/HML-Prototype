@@ -116,24 +116,28 @@ export function MrfExtraction({ mrfId, version, attachmentRevision, projectName,
   const printedRef = status?.proposal?.details.sourceRef.value;
   const mismatch = printedProject && projectName && printedProject.toLowerCase() !== projectName.toLowerCase();
   const locked = disabled || busy;
+  const showFill = !applied && ready && !fillRequested;
+  const hasActions = error || !applied && (status?.state === "idle" || retry || showFill);
   return <section className="mrf-extraction" aria-labelledby="mrf-extraction-heading">
     <h3 id="mrf-extraction-heading">Fill from supporting PDF</h3>
+    {(hasActions || ready && printedRef) && <div className="mrf-aligned-row">
+      {hasActions && <div className="mrf-extraction-actions">
+        {error && <button type="button" className="button secondary" disabled={busy} onClick={() => void load()}>Check extraction status</button>}
+        {!applied && status?.state === "idle" && <button type="button" className="button secondary" disabled={locked} onClick={() => void run("start")}>Extract and fill</button>}
+        {!applied && retry && <button type="button" className="button secondary" disabled={locked} onClick={() => void run("retry")}>Retry extraction</button>}
+        {showFill && <button type="button" className="button secondary" disabled={locked} onClick={() => setFillRequested(true)}>Fill from PDF</button>}
+      </div>}
+      {ready && printedRef && <p className="mrf-aligned-note">Printed MRF number: <strong>{printedRef}</strong></p>}
+    </div>}
     <InlineError message={error} />
-    {error && <button type="button" className="button secondary" disabled={busy} onClick={() => void load()}>Check extraction status</button>}
     {applied && <p role="status">Filled from the PDF. Check the Details and Materials before saving or submitting.</p>}
     {!applied && <>
-      {status?.state === "idle" && <button type="button" className="button secondary" disabled={locked} onClick={() => void run("start")}>Extract and fill</button>}
       {processing && <p role="status">Reading the supporting PDF. You can keep editing while extraction runs.</p>}
       {(status?.state === "failed" || status?.state === "unusable") && <p role="status">{messages[status.reason ?? "provider"] ?? messages.provider}</p>}
       {status?.state === "expired" && <p role="status">The extraction expired. Run it again from the current PDF.</p>}
       {status?.state === "stale" && <p role="status">The draft or supporting PDF changed. Open the current version to extract again.</p>}
-      {retry && <button type="button" className="button secondary" disabled={locked} onClick={() => void run("retry")}>Retry extraction</button>}
-      {ready && !fillRequested && <button type="button" className="button secondary" disabled={locked} onClick={() => setFillRequested(true)}>Fill from PDF</button>}
       {ready && noChanges && <p role="status">The draft already contains the readable PDF values.</p>}
     </>}
-    {ready && (mismatch || printedRef) && <div className="mrf-extraction-review">
-      {mismatch && <p className="callout warn">The PDF lists <strong>{printedProject}</strong>. Check that it belongs to <strong>{projectName}</strong>.</p>}
-      {printedRef && <p>Printed MRF number: <strong>{printedRef}</strong>.</p>}
-    </div>}
+    {ready && mismatch && <p className="callout warn">The PDF lists <strong>{printedProject}</strong>. Check that it belongs to <strong>{projectName}</strong>.</p>}
   </section>;
 }
