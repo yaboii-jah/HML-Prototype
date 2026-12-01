@@ -74,19 +74,22 @@ export function MrfDocumentPanel({ mrfId, editable: permitted, archiveManager = 
 }: MrfDocumentsProps & { documents: ReturnType<typeof useDocuments>; heading?: string; gallery?: boolean; children?: ReactNode }) {
   const editable = permitted && data?.editable === true;
   const current = data?.current;
-  const currentId = current?.id;
   const file = localFile ?? null;
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [preview, setPreview] = useState<{ mrfId: string; id: string; title: string } | null>(null);
   const [previewAttempt, setPreviewAttempt] = useState(0);
   const closePreview = useCallback(() => setPreview(null), []);
-  const [unavailableId, setUnavailableId] = useState<string>();
-  const supportingUnavailable = useCallback(() => {
-    setUnavailableId(currentId);
+  const [unavailableFiles, setUnavailableFiles] = useState<ReadonlySet<string>>(() => new Set());
+  const galleryUnavailable = useCallback((id: string) => {
+    setUnavailableFiles(previous => new Set([...previous, id]));
     setPreview(null);
     void load();
-  }, [currentId, load]);
-  const supportingAccessLost = !!currentId && currentId === unavailableId;
+  }, [load]);
+  const openGalleryFile = useCallback((id: string, title: string) => setPreview({ mrfId, id, title }), [mrfId]);
+  const previewId = preview?.id;
+  const galleryPreviewUnavailable = useCallback(() => {
+    if (previewId) galleryUnavailable(previewId);
+  }, [galleryUnavailable, previewId]);
   const previewAvailable = preview?.mrfId === mrfId && (data?.current?.id === preview.id
     || data?.archives.some(archive => archive.files.some(file => file.id === preview.id)));
   if (preview && !previewAvailable) setPreview(null);
@@ -198,11 +201,8 @@ export function MrfDocumentPanel({ mrfId, editable: permitted, archiveManager = 
         setError("");
         onFileSelected(selected);
       } : undefined} disabled={busy || uncertain || selectionDisabled} />}
-    {gallery && current && (supportingAccessLost
-      ? <InlineError message="The supporting PDF is no longer available." />
-      : <MrfSupportingGallery key={current.id} name={current.name} href={`/api/mrf-documents/files/${current.id}`}
-        onOpen={() => setPreview({ mrfId, id: current.id, title: current.name })} onUnavailable={supportingUnavailable} />)}
-    {gallery && children}
+    {gallery && data && (current || data.archives.length > 0) && <MrfSupportingGallery current={data.current} archives={data.archives}
+      unavailable={unavailableFiles} onOpen={openGalleryFile} onUnavailable={galleryUnavailable} />}
     {!gallery && current && (!file || current.sha256 !== localFileHash) && <div className="document-current">
       <MrfPdfRow name={current.name} size={sizeLabel(current.size)} status={file ? "Current verified attachment" : "Verified attachment"}
         previous={!!file} feedback={file ? undefined : feedback} retry={retrySubmission} actions={<>
@@ -214,7 +214,7 @@ export function MrfDocumentPanel({ mrfId, editable: permitted, archiveManager = 
     {data && !file && !current && !allowSelection && changeAction && <div>
       <button type="button" className="button secondary" disabled={busy || uncertain || selectionDisabled} onClick={onChangePdf}>Choose PDF</button>
     </div>}
-    {data && !file && !current && !allowSelection && !onChangePdf && <p>No supporting PDF selected.</p>}
+    {data && !file && !current && !allowSelection && !onChangePdf && (!gallery || !data.archives.length) && <p>No supporting PDF selected.</p>}
     {editable && !data?.folder && <p role="status">Set up the project document folder before submitting.</p>}
     {editable && file && allowSelection && !feedback?.status && <p className="mrf-file-note">Selected files stay in this tab until submission.</p>}
     {deferredUpload && selectedFileControls}
@@ -234,7 +234,7 @@ export function MrfDocumentPanel({ mrfId, editable: permitted, archiveManager = 
       <div className="mrf-document-jobs">{renderJobs(issues)}</div>
     </details>}
     {renderJobs(data?.jobs.filter(job => job.kind === "archive") ?? [])}
-    {!!data?.archives.length && <>
+    {!gallery && !!data?.archives.length && <>
       <h3>Approved document versions</h3>
       {data.archives.map(archive => <div key={archive.id}>
         <p><strong>Version {archive.version}</strong> · Approved by {archive.approvedBy} · <time dateTime={archive.approvedAt}>{new Date(archive.approvedAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</time> · {archive.complete ? "Archive complete" : "Archive pending"}</p>
@@ -250,13 +250,13 @@ export function MrfDocumentPanel({ mrfId, editable: permitted, archiveManager = 
     <InlineError message={error || readError} />
     {uncertain && <button type="button" className="button secondary" disabled={busy} onClick={() => void action(command.current ?? {})}>Retry same file action</button>}
     {(error || readError) && <button type="button" className="button secondary" disabled={busy} onClick={() => { command.current = null; setUncertain(false); void load(); }}>Review current file status</button>}
-    {!gallery && children}
+    {children}
     <RecordModal open={Boolean(preview && previewAvailable)} title={preview?.title ?? "PDF preview"} onClose={closePreview}>
       {preview && previewAvailable && <>
         <div className="mrf-pdf-preview">
           <PdfDocumentViewer key={`${preview.id}:${previewAttempt}`} compact fileName={preview.title}
             sourceUrl={`/api/mrf-documents/files/${preview.id}`}
-            onUnavailable={gallery && preview.id === currentId ? supportingUnavailable : closePreview}
+            onUnavailable={gallery ? galleryPreviewUnavailable : closePreview}
             onRetry={() => setPreviewAttempt(attempt => attempt + 1)}/>
         </div>
         <div className="form-actions">

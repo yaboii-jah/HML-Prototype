@@ -187,7 +187,7 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   }
   await browser.call('Emulation.clearDeviceMetricsOverride');
   await second.navigate(`/requests/${mrf}`);
-  await second.wait("return document.querySelector('.mrf-supporting-gallery figcaption')?.textContent.includes('resumed.pdf')");
+  await second.wait("return document.querySelector('.mrf-document-slide-caption')?.textContent.includes('resumed.pdf')");
   await second.run("document.querySelector('.mrf-supporting-gallery').scrollIntoView()");
   await second.wait("return document.querySelector('.mrf-supporting-frame[data-preview=ready] canvas')?.width > 0");
   assert.ok(colleagueReads.length > 0 && colleagueReads.every(url => url === filePrefix + resumed), 'The gallery reads only the current protected PDF');
