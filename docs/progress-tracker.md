@@ -14,6 +14,22 @@
 - Step 6 will revisit the workspace process by process and scope the Tailwind UI redesign, any workflow restructuring, and any migrations those changes require. Start with **6.1 Create and submit an MRF** in the [Step 6 walkthrough guide](step-6-walkthrough.md).
 
 ## In Progress
+- The Goods material dialog now uses the Request details field layout, with quantity and unit together, a formatted date, and full-width remarks when present. Focused lint, production build, and isolated Edge checks passed in both themes.
+
+- Material lifecycle now shows linked purchase orders and shipments in counted tabs when both groups have records, with five records per page. Focused lint, the production build, and isolated desktop and phone checks passed in both themes, including keyboard switching and live changes to records.
+
+- Recorded responsibility now shares the review timeline layout. Review histories with more than five events start collapsed while status and actions stay visible. Focused lint, the production build, and isolated Edge checks passed.
+
+- Step 6.2 now shows MRF review events newest first, with actor, role, Philippine timestamp, and reason. Recorded responsibility, Document issues, and the wizard's Review history share a chevron. Production build and isolated desktop and phone checks passed in both themes. Focused lint retained one existing warning.
+
+- The Step 6.2 Goods table now opens directly on the material rows and wraps long names within their column. Recorded responsibility is collapsed by default and expands on demand. Focused lint, the production build, and isolated Edge checks passed at desktop and phone widths in both themes.
+
+- The Step 6.2 Documents and links card now shows the verified supporting PDF's first page, with the filename and linked PO references below it. Open document uses the in-app viewer above 800 px and a new tab at smaller widths. Isolated Edge checks passed in both themes from 320 to 1440 px, including portrait and landscape rendering, focus return, attachment replacement, access loss, and archive retry. The production build passed and focused lint retained one existing warning. Signed-in automation remains deferred.
+
+- On 2026-12-01, Step 6.2 applied the original prototype's request detail layout to all authorized roles and added an on-demand, marked MRF form preview before archive completion. Isolated Edge checks passed in both themes from 320 to 1440 px, and both pages of the sample preview were rendered and reviewed. The disposable Supabase migration replay, rollback-only workflow and preview checks, generated types, eight focused tests, and production build passed. Focused lint retained one existing document-hook warning. The combined manual role walkthrough is next. Hosted migration and signed-in browser automation remain pending.
+
+- Step 6.1 review details now match the read-only layout of the Request details form, and Undo autofill stays with Save draft across the wizard. Focused lint, production build, and isolated Edge checks passed at phone and desktop widths in both themes. Manual Site Personnel review remains next.
+
 
 - On 2026-12-01, Step 6.1 reorganized Review & submit around the active PDF, request details, materials, and submission. Focused lint passed with one existing document-hook warning, and the production build and type check passed. Isolated Edge checks passed in light and dark from 320 to 1440 px, including keyboard focus, PDF replacement, document-only corrections, autofill confirmation and undo, and file and submission retries. Next is the manual Site Personnel walkthrough. Signed-in automation remains deferred.
 

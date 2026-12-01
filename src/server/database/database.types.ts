@@ -2536,6 +2536,9 @@ isOneToOne: true
 "mrf_extraction_worker":
 { Args: { "action": string,"job_id": string,"lease_id": string,"patch": Json }; Returns: Json
                            },
+"mrf_form_preview":
+{ Args: { "actor": Json,"expected_attachment_revision": string,"expected_version": string,"target_request": string }; Returns: Json
+                           },
 "mrf_pdf_intake_current":
 { Args: { "intake": Omit<Database["private"]['Tables']["mrf_pdf_intakes"]['Row'], Database["private"]['Tables']["mrf_pdf_intakes"]['ComputedFields']> }; Returns: boolean
                            },
@@ -3342,6 +3345,9 @@ isOneToOne: false
                            },
 "mrf_extraction_worker":
 { Args: { "action": string,"job_id": string,"lease_id": string,"patch": Json }; Returns: Json
+                           },
+"mrf_form_preview":
+{ Args: { "actor": Json,"expected_attachment_revision": string,"expected_version": string,"target_request": string }; Returns: Json
                            },
 "mrf_pdf_intake":
 { Args: { "actor": Json,"command": Json }; Returns: Json

@@ -7,8 +7,8 @@ export type MrfPdfInput = Pick<MRF, "ref" | "requestDate" | "specialInstructions
   documents: { type: string; name: string }[];
   archive?: { versions: { supportUrl?: string }[] };
 };
-export async function generateMrfPdf(request: MrfPdfInput, projectName: string, projectLocation = "", supportingUrl?: string, frozenAt?: string) {
-  const template = await documentTemplate("mrf"); const { pdf, page, text, regular, geometry } = template;
+export async function generateMrfPdf(request: MrfPdfInput, projectName: string, projectLocation = "", supportingUrl?: string, frozenAt?: string, preview = false) {
+  const template = await documentTemplate("mrf"); const { pdf, page, text, regular, bold, geometry } = template;
   if (frozenAt) { const instant = new Date(frozenAt); pdf.setCreationDate(instant); pdf.setModificationDate(instant); }
   const positions = [0, 101, 202, 303, 705, 831, 1123, 1257], widths = [101, 101, 101, 402, 126, 292, 134, 158];
   const rows = request.items.flatMap((item, index) => {
@@ -46,5 +46,11 @@ export async function generateMrfPdf(request: MrfPdfInput, projectName: string, 
   chunks.forEach((chunk, index) => draw(index, chunk));
   const extra = overflow.flatMap(row => wrapText(row[3], regular, 13 * geometry.scale, 396 * geometry.scale).map(line => ["", "", "", line, "", "", "", ""]));
   for (let n = 0; n < extra.length; n += 16) draw(count + n / 16, extra.slice(n, n + 16));
+  if (preview) {
+    const mark = "PREVIEW — NOT FOR ISSUE";
+    const size = 9;
+    const x = (geometry.width - bold.widthOfTextAtSize(mark, size)) / 2;
+    for (const sheet of pdf.getPages()) sheet.drawText(mark, { x, y: 24, size, font: bold, color: rgb(.65, .13, .10) });
+  }
   template.footer(); pdf.setTitle(`MRF ${request.ref}`); return pdf.save();
 }

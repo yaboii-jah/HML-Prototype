@@ -53,9 +53,4 @@
   overflow-wrap: anywhere;
 }
 
-.mrf-extraction-notice {
-  display: grid;
-  justify-items: start;
-  gap: 0.5rem;
-}
 .mrf-pdf-preview { display: flex; height: min(62dvh, 640px); }

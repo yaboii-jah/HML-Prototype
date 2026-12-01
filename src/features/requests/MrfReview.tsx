@@ -11,6 +11,17 @@ import type { BrowserAutofill } from "@/src/domain/requests/extraction";
 import type { DocumentsView } from "@/src/domain/requests/documents";
 import { useDocuments, type MrfUploadStatus } from "./MrfDocuments";
 import type { MrfPdfFeedback } from "./MrfPdfPicker";
+import { MrfDisclosureChevron } from "./MrfDisclosureChevron";
+import { MrfTimelineEntry } from "./MrfTimelineEntry";
+
+const reviewEventLabels: Record<string, string> = {
+  submitted: "Submitted for review",
+  approve: "Approved",
+  return: "Returned for changes",
+  reject: "Rejected",
+  correction_opened: "Correction opened",
+};
+const expandedHistoryLimit = 5;
 
 export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = saved.version, disabled = false, readOnly = false,
   extractionProposalId, browserAutofill, selectedPdfName, prepareAttachment, onExtractionStale, onSubmitted, onPendingChange,
@@ -98,10 +109,11 @@ export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = 
     <InlineError message={error || documentError} />
     {uncertain && <button type="button" className="button secondary" disabled={busy} onClick={() => void run(String(operation.current?.type))}>Retry same MRF action</button>}
   </>;
-  const history = <ol>{saved.history.map(event => <li key={event.id}>
-    <p><strong>{event.action.replaceAll("_", " ")}</strong> · {event.actorName} ({event.actorRole}) · <time dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</time></p>
-    {event.reason && <p>{event.reason}</p>}
-  </li>)}</ol>;
+  const history = <ol className="mrf-review-timeline" role="list">{saved.history.toReversed().map(event => <MrfTimelineEntry key={event.id}
+    title={reviewEventLabels[event.action] ?? event.action.replaceAll("_", " ")}
+    date={event.createdAt} actor={`${event.actorName} · ${event.actorRole}`}>
+    {event.reason && <p className="mrf-review-reason">{event.reason}</p>}
+  </MrfTimelineEntry>)}</ol>;
   if (wizardActions) return <>
     <section className="panel mrf-submit-panel" aria-labelledby="mrf-review-heading">
       <div className="mrf-aligned-row">
@@ -120,14 +132,16 @@ export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = 
       {recovery}
     </section>
     {saved.history.length > 0 && <details className="panel mrf-review-history">
-      <summary>Review history</summary>
+      <summary><MrfDisclosureChevron />Review history</summary>
       {history}
     </details>}
   </>;
-  return <section className="panel" aria-labelledby="mrf-review-heading">
-    <h2 id="mrf-review-heading">Submission and review</h2>
-    <p role="status">{mrfStatusLabel(saved)}</p>
-    {saved.submitted && <p>Submitted project: {saved.submitted.projectName} · {saved.submitted.projectLocation}</p>}
+  return <section className="panel mrf-review-panel" aria-labelledby="mrf-review-heading">
+    <div className="mrf-review-panel-heading">
+      <h2 id="mrf-review-heading">Submission and review</h2>
+      <span role="status"><Badge value={saved.status}>{mrfStatusLabel(saved)}</Badge></span>
+    </div>
+    {saved.submitted && <p className="mrf-submitted-project">{saved.submitted.projectName}{saved.submitted.projectLocation && ` · ${saved.submitted.projectLocation}`}</p>}
     {editable && <>
       <p>Submit a funded scope, complete material requirements and one verified supporting PDF. Printed names remain separate from the people submitting and reviewing.</p>
       {!onFileFeedback && <p>PDF for submission: {selectedPdfName ?? data?.current?.name ?? "No validated supporting PDF"}</p>}
@@ -155,7 +169,12 @@ export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = 
       {editable && uploadStatus?.phase !== "uploading" && <div className="mrf-progress-wait" aria-hidden="true"><span /></div>}
     </div>}
     {recovery}
-    <h3>Review history</h3>
-    {saved.history.length ? history : <p>No submissions or review decisions yet.</p>}
+    {saved.history.length > expandedHistoryLimit ? <details className="mrf-detail-review-history mrf-long-review-history">
+      <summary><MrfDisclosureChevron />Review history <span className="muted">{saved.history.length} events</span></summary>
+      {history}
+    </details> : <div className="mrf-detail-review-history">
+      <h3>Review history</h3>
+      {saved.history.length ? history : <p className="muted">No submissions or review decisions yet.</p>}
+    </div>}
   </section>;
 }
