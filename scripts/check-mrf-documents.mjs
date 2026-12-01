@@ -18,7 +18,7 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
     throw Error('Document runtime check timed out: ' + label);
   };
   const readSql = async query => JSON.parse((await sql(query)).output.trim());
-  const docState = mrf => readSql(`select coalesce(jsonb_build_object('revision',s.revision::text,'current',s.current_document),'{}') from private.request_document_state s where request_id='${mrf}';`);
+  const docState = mrf => readSql(`select jsonb_build_object('revision',coalesce(s.revision,1)::text,'current',s.current_document) from (select 1) initial left join private.request_document_state s on s.request_id='${mrf}';`);
   await login(browser, administrator);
   const adminActor = await actor(browser), projectOperation = randomUUID();
   const project = ok(await client.rpc('project_command', { actor: adminActor, command: { type: 'createProject', requestId: projectOperation, name: 'Documents runtime ' + projectOperation, location: 'CI', code: 'D-' + projectOperation.slice(0, 8).toUpperCase(), budget: '0' } })).projectId;
