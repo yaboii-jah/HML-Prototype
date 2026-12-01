@@ -238,9 +238,8 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   const retainedSource = await http(filePrefix + resumed);
   assert.equal(retainedSource.status, 200, 'Retained source remains readable at its original mapping');
   assert.deepEqual(Buffer.from(await retainedSource.arrayBuffer()), largeBytes);
-  // Avoid discarding an unsaved input through an unattended native dialog.
-  await browser.run("Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(document.querySelector('input[name=sourceRef]'),'');document.querySelector('input[name=sourceRef]').dispatchEvent(new Event('input',{bubbles:true}));");
-  await browser.run("[...document.querySelectorAll('button')].find(b=>b.textContent==='Save draft')?.click()");
+  // The archive fixture has made this request read-only. Discard the intentionally unsaved input via Cancel.
+  await browser.run(`const confirm=window.confirm;try{window.confirm=()=>true;document.querySelector('.request-wizard-actions a[href="/requests/${mrf}"]').click();}finally{window.confirm=confirm;}`);
   await browser.wait(`return location.pathname==='/requests/${mrf}'`);
   await browser.navigate('/requests/new');
   assert.equal(await browser.run("return document.querySelector('input[type=date]').value"), '', 'New manual drafts start with a blank request date');
@@ -347,7 +346,7 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   await browser.run(`const input=document.querySelector('select[name=projectId]');input.value='${project}';input.dispatchEvent(new Event('change',{bubbles:true}));`);
   await browser.wait("return !!document.querySelector('button[form=mrf-draft-form]:not(:disabled)')");
   await clickText('Save draft');
-  await browser.wait("return location.pathname.endsWith('/edit') && document.querySelector('.mrf-pdf-step input[type=file]')?.checkVisibility()");
+  await browser.wait("return location.pathname.endsWith('/edit') && document.querySelector('.mrf-pdf-step:not([hidden]) input[type=file]') !== null");
   const earlyMrf = await browser.run("return location.pathname.split('/').at(-2)");
   await select('same-supporting.pdf', bundleBytes);
   await browser.wait(`return !!document.querySelector('[aria-label="Fill from selected PDF"] button:not(:disabled)')`);
