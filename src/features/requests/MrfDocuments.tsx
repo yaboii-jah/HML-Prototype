@@ -149,12 +149,20 @@ export function MrfDocuments({ mrfId, editable: permitted, archiveManager = fals
     catch (error) { setError(error instanceof Error ? error.message : "The action was interrupted."); }
     finally { locked.current = false; setBusy(false); await load(); refresh(); }
   };
-  const renderJobs = (jobs: DocumentsView["jobs"]) => jobs.map(job =><div key={job.id} role="status"><p>{job.kind === "folder" ? "Project folder" : job.kind === "cleanup" ? "Old file cleanup" : job.kind === "archive" ? "Approved archive" : "PDF verification"}: {job.state}. {job.message}</p>
+  const renderJobs = (jobs: DocumentsView["jobs"]) => jobs.map(job => <div key={job.id} className="mrf-document-job">
+      <div className="mrf-document-job-copy" role="status">
+        <div className="mrf-document-job-title">
+          <strong>{job.kind === "folder" ? "Project folder" : job.kind === "cleanup" ? "Old file cleanup" : job.kind === "archive" ? "Approved archive" : "PDF verification"}</strong>
+          <span className={`badge ${job.state === "failed" ? "bad" : job.state === "paused" ? "warn" : ""}`}>{job.state}</span>
+        </div>
+        {job.message && <p>{job.message}</p>}
+      </div>
       {editable && ["validate", "cleanup"].includes(job.kind) && ["failed", "paused"].includes(job.state) && !job.message?.includes("corrupt") && <button type="button" className="button secondary" disabled={busy || uncertain} onClick={() => void action({ type: "retryFile", jobId: job.id })}>Retry {job.kind === "cleanup" ? "cleanup" : "verification"}</button>}
       {archiveManager && job.kind === "archive" && ["failed", "paused"].includes(job.state) && <div className="form-actions"><button type="button" className="button secondary" disabled={busy || uncertain} onClick={() => void action({ type: "retryArchive", jobId: job.id })}>Retry approved archive</button><button type="button" className="button secondary" disabled={busy || uncertain || !data?.folder} onClick={() => { if (window.confirm("Retry against the current project folder? The previous attempt’s destination and file identities remain recorded.")) void action({ type: "retryArchive", jobId: job.id, useCurrentMapping: true }); }}>Retry using current project folder</button></div>}
     </div>);
   const current = data?.current;
   const issues = data?.jobs.filter(job => job.kind !== "archive") ?? [];
+  const issueCount = issues.filter(job => job.state === "failed" || job.state === "paused").length;
   return <section className="panel mrf-documents mrf-uploader" aria-labelledby="supporting-pdf-heading">
     <header className="mrf-uploader-header">
       <h2 id="supporting-pdf-heading" ref={supportingPdfHeading} tabIndex={-1}>Supporting PDF</h2>
@@ -186,8 +194,11 @@ export function MrfDocuments({ mrfId, editable: permitted, archiveManager = fals
         <button type="button" className="button secondary" disabled={busy || uncertain || selectionDisabled} onClick={() => void action({ type: "cancelUpload", uploadId: upload.id })}>Cancel upload</button></div>}
     </div>)}
     {issues.length > 0 && <details className="mrf-document-issues">
-      <summary>{issues.some(job => job.state === "failed" || job.state === "paused") ? "Document issues" : "Document activity"}</summary>
-      {renderJobs(issues)}
+      <summary>
+        <span>{issueCount ? "Document issues" : "Document activity"}</span>
+        {issueCount > 0 && <span className="badge warn">{issueCount} need attention</span>}
+      </summary>
+      <div className="mrf-document-jobs">{renderJobs(issues)}</div>
     </details>}
     {renderJobs(data?.jobs.filter(job => job.kind === "archive") ?? [])}
     {!!data?.archives.length && <>

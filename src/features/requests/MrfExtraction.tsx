@@ -125,7 +125,7 @@ export function MrfExtraction({ mrfId, version, attachmentRevision, projectName,
         {error && <button type="button" className="button secondary" disabled={busy} onClick={() => void load()}>Check extraction status</button>}
         {!applied && status?.state === "idle" && <button type="button" className="button secondary" disabled={locked} onClick={() => void run("start")}>Extract and fill</button>}
         {!applied && retry && <button type="button" className="button secondary" disabled={locked} onClick={() => void run("retry")}>Retry extraction</button>}
-        {showFill && <button type="button" className="button secondary" disabled={locked} onClick={() => setFillRequested(true)}>Fill from PDF</button>}
+        {showFill && <button type="button" className="button secondary mrf-fill-action" disabled={locked} onClick={() => setFillRequested(true)}>Fill from PDF</button>}
       </div>}
       {ready && printedRef && <p className="mrf-aligned-note">Printed MRF number: <strong>{printedRef}</strong></p>}
     </div>}

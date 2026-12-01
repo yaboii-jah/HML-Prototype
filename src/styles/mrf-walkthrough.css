@@ -75,7 +75,11 @@
 }
 
 .mrf-extraction-actions {
-  @apply flex flex-wrap gap-2;
+  @apply flex min-w-0 flex-1 flex-wrap gap-2;
+}
+
+.mrf-fill-action {
+  @apply grow;
 }
 
 @media (min-width: 40rem) {
@@ -219,8 +223,42 @@
 }
 
 .mrf-document-issues summary {
-  @apply cursor-pointer text-sm font-semibold;
+  @apply flex cursor-pointer flex-wrap items-center gap-2 py-2 text-sm font-semibold;
   color: var(--muted);
+  list-style: none;
+}
+
+.mrf-document-issues summary::before {
+  content: "";
+  @apply size-2 shrink-0 border-r border-b;
+  transform: rotate(-45deg);
+}
+
+.mrf-document-issues[open] summary::before {
+  transform: rotate(45deg);
+}
+
+.mrf-document-jobs {
+  @apply mt-2 grid gap-2;
+}
+
+.mrf-document-job {
+  @apply flex min-w-0 flex-wrap items-start justify-between gap-3 rounded-lg border p-3;
+  border-color: var(--line);
+  background: var(--paper);
+}
+
+.mrf-document-job-title {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.mrf-document-job-copy {
+  @apply min-w-0;
+  overflow-wrap: anywhere;
+}
+
+.mrf-document-job-copy p {
+  @apply m-0 mt-1 text-sm;
 }
 
 .mrf-change-pdf {
@@ -264,6 +302,14 @@
 
 .mrf-material-panel .register-toolbar input[type="search"] {
   @apply w-full max-w-full;
+}
+
+.mrf-material-panel .register-toolbar > .field {
+  @apply m-0;
+}
+
+.mrf-material-panel .register-toolbar > :is(.button, .field input) {
+  @apply min-h-10;
 }
 
 .mrf-walkthrough .form-grid,

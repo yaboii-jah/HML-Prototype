@@ -23,6 +23,8 @@
 
 - The printed MRF number and project-change note now align with their action and heading on desktop and stack on phones. The wizard uses consistent gaps between sections. Focused lint, production build, and isolated light/dark layout checks from 320 to 1920 px passed.
 
+- Step 6.1 follow-up aligned the Materials toolbar, matched the PDF autofill controls, and grouped document issue status with recovery. Focused lint, production build, and isolated light/dark layouts passed.
+
 - On 2026-12-01, the purchased-delivery register began showing Logistics pending rows based on exact unscheduled PO and warehouse balances alongside saved loads. Register links open the existing form for the selected source. Save and cancellation refresh the register, and Accounting clearance remains a dispatch check. Local lint, route types, type checking, all 502 tests, the production build and the public browser suite passed. The signed-in disposable database/browser suite now covers partial and full scheduling, cancellation of both load types, warehouse forwarding, clearance and Site Personnel visibility. Those signed-in checks still need a disposable CI run.
 
 - The quotation workspace now labels manual entry **Enter quotation manually** and starts new AI extraction from **Quotation originals**. The signed-in walkthrough remains pending.
