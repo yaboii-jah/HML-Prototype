@@ -470,7 +470,7 @@ async function checkFinalization({
   );
   await second.navigate(`/requests/${mrf}`);
   await second.run(
-    "const input=document.querySelector('#mrf-review-heading ~ .field textarea');input.focus();input.select()",
+    "const input=document.querySelector('.mrf-review-panel .field textarea');input.focus();input.select()",
   );
   await second.call("Input.insertText", {
     text: "Check corrected supporting plans",
