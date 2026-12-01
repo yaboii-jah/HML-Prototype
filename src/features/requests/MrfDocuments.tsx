@@ -195,8 +195,11 @@ export function MrfDocuments({ mrfId, editable: permitted, archiveManager = fals
     </div>)}
     {issues.length > 0 && <details className="mrf-document-issues">
       <summary>
+        <svg className="mrf-issues-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none">
+          <path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
         <span>{issueCount ? "Document issues" : "Document activity"}</span>
-        {issueCount > 0 && <span className="badge warn">{issueCount} need attention</span>}
+        {issueCount > 0 && <span className="badge warn">{issueCount} {issueCount === 1 ? "needs" : "need"} attention</span>}
       </summary>
       <div className="mrf-document-jobs">{renderJobs(issues)}</div>
     </details>}

@@ -228,14 +228,16 @@
   list-style: none;
 }
 
-.mrf-document-issues summary::before {
-  content: "";
-  @apply size-2 shrink-0 border-r border-b;
-  transform: rotate(-45deg);
+.mrf-document-issues summary::-webkit-details-marker {
+  display: none;
 }
 
-.mrf-document-issues[open] summary::before {
-  transform: rotate(45deg);
+.mrf-issues-chevron {
+  @apply size-4 shrink-0;
+}
+
+.mrf-document-issues[open] .mrf-issues-chevron {
+  transform: rotate(90deg);
 }
 
 .mrf-document-jobs {
