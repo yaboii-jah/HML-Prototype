@@ -77,6 +77,10 @@ export async function checkOperationalMonitoring({ browser, second, client, sql,
   await login(browser, logistics);
   await browser.navigate('/reports');
   await text(browser, 'Operations reports');
+  // Tab selection confirms the client has hydrated before filling the form.
+  await browser.wait("const tab=document.querySelector('#operations-report-tab-1');if(tab?.getAttribute('aria-selected')!=='true')tab?.click();return tab?.getAttribute('aria-selected')==='true';");
+  await browser.click('#operations-report-tab-0');
+  await browser.wait("return document.querySelector('#operations-report-tab-0')?.getAttribute('aria-selected')==='true'");
   await field(browser, 'Project', fixture.source);
   await field(browser, 'From (PH)', '2000-01-01');
   await field(browser, 'Through (PH)', '2000-01-01');

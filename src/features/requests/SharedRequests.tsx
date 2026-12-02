@@ -5,13 +5,18 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { saveMrfDraftAction } from "@/app/(workspace)/requests/actions";
 import { RequestLifecycle } from "@/src/features/monitoring/RequestLifecycle";
+import { useMonitoring } from "@/src/features/monitoring/useMonitoring";
 import type { MonitoringView } from "@/src/domain/monitoring/contracts";
 import { useFoundationRealtime } from "@/src/app-state/FoundationRealtime";
 import { Register } from "@/src/components/ui/Register";
-import { Badge, Field, InlineError, PageHeader } from "@/src/components/ui/Primitives";
+import { Badge, Field, InlineError, PageHeader, RecordHeader } from "@/src/components/ui/Primitives";
 import { MaterialDetailsRow, MaterialDetailsTrigger } from "@/src/components/ui/MaterialDetails";
 import { RecordModal } from "@/src/components/ui/RecordModal";
-import { MrfDocuments, type MrfSubmissionPdf } from "./MrfDocuments";
+import { dateText } from "@/src/domain/format";
+import { MrfDocumentPanel, MrfDocuments, useDocuments, type MrfSubmissionPdf } from "./MrfDocuments";
+import { MrfFormPreview } from "./MrfFormPreview";
+import { MrfDisclosureChevron } from "./MrfDisclosureChevron";
+import { MrfTimelineEntry } from "./MrfTimelineEntry";
 import { BrowserMrfExtraction, browserPdfAction, fingerprintPdf } from "./BrowserMrfExtraction";
 import { MrfPdfPicker, useMrfTabFiles, type MrfPdfFeedback } from "./MrfPdfPicker";
 import { MrfExtraction } from "./MrfExtraction";
@@ -22,7 +27,6 @@ import { fillMrfDraft, removeMrfProposal, type AppliedExtraction, type BrowserAu
 import { MAX_SUPPORTING_PDF } from "@/src/domain/requests/documents";
 
 const labels = { sourceRef: "Source MRF number", requestDate: "Request date", requestedBy: "Requested by", approvedBy: "Approved by", purchaser: "Purchaser / Procurement Officer", financeOfficer: "Finance Officer", specialInstructions: "Special instructions", name: "Material name", unit: "Unit", purpose: "Purpose", location: "Delivery location", remarks: "Remarks", neededDate: "Date needed", quantity: "Quantity", scopeId: "Scope of work" };
-const availability = "Save incomplete work as a draft. Submission requires complete requirements and a verified supporting PDF.";
 const shown = (value: string | null | undefined) => value || "Not recorded";
 const steps = ["Request details", "Materials", "Review & submit"];
 const stepPaths = ["details", "materials", "review"];
@@ -43,7 +47,7 @@ export function SharedRequests({ initial, mode, id, lifecycle = null, initialSte
   const saved = data.requests.find(request => request.id === id);
   if (mode === "register") return <RequestRegister data={data} />;
   if (mode !== "new" && !saved) return <><PageHeader title="Material request unavailable" description="This record does not exist or is outside your current project access." /><Link href="/requests">Return to material requests</Link></>;
-  if (mode === "detail" && saved) return <RequestDetail saved={saved} data={data} lifecycle={lifecycle} />;
+  if (mode === "detail" && saved) return <RequestDetail key={saved.id} saved={saved} data={data} lifecycle={lifecycle} />;
   if (data.role !== "Site Personnel") return <><PageHeader title="Read-only access" description="Only currently assigned Site Personnel can create or edit MRF drafts." /><Link href={saved ? `/requests/${saved.id}` : "/requests"}>Return to material requests</Link></>;
   return <DraftEditor key={id ?? "new"} latest={saved} data={data} initialStep={initialStep}
     initialAutofill={initialAutofill} autofillConfigured={autofillConfigured} />;
@@ -52,27 +56,33 @@ export function SharedRequests({ initial, mode, id, lifecycle = null, initialSte
 function RequestRegister({ data }: { data: RequestView }) {
   const [search, setSearch] = useState(""), [project, setProject] = useState(""), [needed, setNeeded] = useState(""), [sort, setSort] = useState("recent");
   const [status, setStatus] = useState("");
-  const earliest = (request: SavedMrf) => request.draft.items.map(item => item.neededDate).filter(Boolean).sort()[0] ?? "9999-12-31";
+  const earliest = (request: SavedMrf) => request.draft.items.map(item => item.neededDate).filter(Boolean).sort()[0];
   const rows = data.requests.filter(request => (!project || request.projectId === project) && (!status || request.status === status)
     && (!needed || request.draft.items.some(item => item.neededDate && item.neededDate <= needed))
     && `${request.ref} ${request.draft.items.map(item => item.name).join(" ")}`.toLowerCase().includes(search.toLowerCase()))
-    .sort((a, b) => (sort === "needed" ? earliest(a).localeCompare(earliest(b)) : b.updatedAt.localeCompare(a.updatedAt)) || a.id.localeCompare(b.id));
+    .sort((a, b) => {
+      if (sort !== "needed") return b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id);
+      const aDate = earliest(a) ?? "", bDate = earliest(b) ?? "";
+      return Number(!aDate) - Number(!bDate) || aDate.localeCompare(bDate) || a.id.localeCompare(b.id);
+    });
   const site = data.role === "Site Personnel";
-  return <div className={site ? "mrf-walkthrough mrf-register-page" : undefined}>
-    <PageHeader title="Material requests" description="Shared project material requests" actions={data.role === "Site Personnel" && <Link className="button primary" href="/requests/new">New MRF</Link>} />
-    <Register rows={rows} unit="requests" scrollLabel={site ? "Material requests table" : undefined} resetKey={`${search}|${project}|${needed}|${sort}|${status}`} empty="No saved drafts match this view. Assigned Site Personnel can create a new MRF."
+  return <div className="mrf-walkthrough mrf-register-page">
+    <PageHeader title="Material requests" description="Shared project material requests" actions={site && <Link className="button primary" href="/requests/new">New MRF</Link>} />
+    <Register rows={rows} unit="requests" scrollLabel="Material requests table" resetKey={`${search}|${project}|${needed}|${sort}|${status}`} empty="No material requests match this view."
       filters={<><Field label="Search"><input type="search" value={search} placeholder="MRF number or material" onChange={event => setSearch(event.target.value)} /></Field>
         <Field label="Project"><select value={project} onChange={event => setProject(event.target.value)}><option value="">All permitted projects</option>{data.projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></Field>
         <Field label="Status"><select aria-label="Status" value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option>{mrfStatuses.map(value => <option key={value} value={value}>{value.charAt(0).toUpperCase() + value.slice(1)}</option>)}</select></Field>
         <Field label="Needed by"><input type="date" value={needed} onChange={event => setNeeded(event.target.value)} /></Field>
         <Field label="Sort"><select value={sort} onChange={event => setSort(event.target.value)}><option value="recent">Recently updated</option><option value="needed">Earliest needed</option></select></Field></>}
-      headers={<><th scope="col">{site ? "MRF / material" : "MRF"}</th><th scope="col">Project</th><th scope="col">{site ? "Earliest needed" : "Materials"}</th><th scope="col">Status</th><th scope="col">Updated</th></>}
+      headers={<><th scope="col">MRF / material</th><th scope="col">Project</th><th scope="col">Earliest needed</th><th scope="col">Status</th><th scope="col">Updated</th></>}
       renderRow={request => {
-        const materials = request.draft.items.map(item => shown(item.name));
-        return <tr key={request.id}><td><Link className={site ? "table-primary" : undefined} href={`/requests/${request.id}`}>{request.ref}</Link>
-          {site && <small>{materials.length ? materials.slice(0, 2).join(", ") : "No materials yet"}</small>}</td>
-          <td>{data.projects.find(project => project.id === request.projectId)?.name}</td><td>{site ? shown(earliest(request)) : materials.join(", ") || "No materials yet"}</td>
-          <td>{site ? <Badge value={request.status}>{mrfStatusLabel(request)}</Badge> : mrfStatusLabel(request)}</td>
+        const materials = request.draft.items.slice(0, 2).map(item => shown(item.name));
+        const neededDate = earliest(request);
+        return <tr key={request.id}><td><Link className="table-primary" href={`/requests/${request.id}`}>{request.ref}</Link>
+          <small>{materials.length ? materials.join(", ") : "No materials yet"}</small></td>
+          <td>{data.projects.find(project => project.id === request.projectId)?.name}</td>
+          <td>{neededDate ? <time dateTime={neededDate}>{dateText(neededDate)}</time> : "—"}</td>
+          <td><Badge value={request.status}>{mrfStatusLabel(request)}</Badge></td>
           <td><time dateTime={request.updatedAt}>{new Date(request.updatedAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</time></td></tr>;
       }} />
   </div>;
@@ -88,23 +98,81 @@ function DraftSummary({ draft, projectId, data, showMaterials = true, formLayout
   </>;
 }
 function RequestDetail({ saved, data, lifecycle }: { saved: SavedMrf; data: RequestView; lifecycle: MonitoringView<"lifecycle"> | null }) {
+  const router = useRouter();
+  const live = useFoundationRealtime();
+  const filters = { target: saved.id };
+  const monitoring = useMonitoring("lifecycle", filters, lifecycle, filters);
+  const documents = useDocuments(`mrfId=${encodeURIComponent(saved.id)}`);
+  const project = data.projects.find(project => project.id === saved.projectId);
+  const editable = mrfEditable(saved);
+  const projectName = saved.submitted && (!editable || saved.correctionKind === "documents")
+    ? saved.submitted.projectName : project?.name;
+  const currentArchive = documents.data?.archives[0];
+  const formId = saved.status === "approved" && !saved.correctionKind && currentArchive?.complete
+    ? currentArchive.files.find(file => file.kind === "form")?.id : undefined;
+  const formPath = formId && `/api/mrf-documents/files/${formId}`;
+  const revision = documents.data?.revision;
+  const previewQuery = new URLSearchParams({ version: saved.version });
+  if (editable && revision) previewQuery.set("attachmentRevision", revision);
+  const preview = formPath ? { href: formPath, download: `${formPath}?download=1` } : revision && !saved.procurementReady
+    ? { href: `/api/mrf-documents/${saved.id}/preview?${previewQuery}` } : undefined;
   const purchasingHref = `/requests/${saved.id}/purchasing`;
-  if (data.role === "Site Personnel") return <div className="mrf-walkthrough mrf-detail-page">
-    <Link className="back-link" href="/requests">Back to material requests</Link>
-    <PageHeader title={saved.ref} description={saved.submitted?.projectName ?? data.projects.find(project => project.id === saved.projectId)?.name}
-      actions={mrfEditable(saved) && <Link className="button primary" href={`/requests/${saved.id}/edit`}>Edit draft</Link>} />
-    <Badge value={saved.status}>{mrfStatusLabel(saved)}</Badge>
-    <RequestLifecycle key={saved.id} target={saved.id} initial={lifecycle} />
-    <div className="mrf-detail-grid">
-      <section className="panel"><h2>General information</h2><DraftSummary draft={saved.draft} projectId={saved.projectId} data={data} showMaterials={false} />
-        <p className="muted">Created by {saved.creatorName} on <time dateTime={saved.createdAt}>{new Date(saved.createdAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</time>.
-          {" "}Latest edit by {saved.updaterName} on <time dateTime={saved.updatedAt}>{new Date(saved.updatedAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</time>.</p></section>
-      <MrfDocuments mrfId={saved.id} editable={false} />
+  const sitePersonnel = data.role === "Site Personnel";
+  const latestDecision = saved.history.findLast(event => ["return", "reject", "correction_opened"].includes(event.action));
+  const fields = [
+    { label: "Scope of work", value: saved.draft.scopeId ? shown(project?.scopes.find(scope => scope.id === saved.draft.scopeId)?.name) : "Unassigned" },
+    { label: "MRF number", value: saved.ref },
+    ...(saved.draft.sourceRef ? [{ label: labels.sourceRef, value: saved.draft.sourceRef }] : []),
+    { label: labels.requestDate, value: dateText(saved.draft.requestDate) },
+    ...detailFields.filter(key => key !== "sourceRef").map(key => ({ label: labels[key], value: shown(saved.draft[key]) })),
+  ];
+  return <div className="mrf-walkthrough mrf-detail-page">
+    <div>
+      <RecordHeader backHref="/requests" backLabel="Material requests" eyebrow={projectName ?? ""} title={saved.ref}
+        badges={<Badge value={saved.status}>{mrfStatusLabel(saved)}</Badge>} />
     </div>
-    <section className="panel"><h2>Materials</h2><MaterialList items={saved.draft.items} /></section>
-    <MrfReview saved={saved} role={data.role} readOnly />
-  </div>;
-  return <><Link className="back-link" href="/requests">Back to material requests</Link><PageHeader title={saved.ref} description={mrfStatusLabel(saved)} />
+    <RequestLifecycle {...monitoring} />
+    <div className="mrf-detail-grid">
+      <section className="panel" aria-labelledby="mrf-general-heading">
+        <div className="panel-heading mrf-general-heading">
+          <h2 id="mrf-general-heading">General information</h2>
+          <MrfFormPreview key={`${live.session?.userId}:${live.session?.activeRole}:${live.session?.revision}`}
+            source={preview} refresh={() => { void documents.load(); live.refresh(); router.refresh(); }} />
+        </div>
+        <dl className="data-rows mrf-general-rows">{fields.map(field => <div key={field.label}>
+          <dt>{field.label}</dt><dd>{field.value}</dd>
+        </div>)}</dl>
+        {latestDecision?.reason && (saved.status === "returned" || saved.status === "rejected" || saved.correctionKind)
+          && <div className="callout warn"><strong>Review reason</strong><p>{latestDecision.reason}</p></div>}
+        <details className="mrf-recorded-responsibility">
+          <summary><MrfDisclosureChevron />Recorded responsibility</summary>
+          <ol className="mrf-review-timeline" role="list">
+            <MrfTimelineEntry title="Latest edit" date={saved.updatedAt} actor={saved.updaterName} />
+            <MrfTimelineEntry title="Request created" date={saved.createdAt} actor={saved.creatorName} />
+          </ol>
+          <p>Printed signatories are listed separately from workflow actors.</p>
+        </details>
+      </section>
+      <MrfDocumentPanel key={`${live.session?.userId}:${live.session?.activeRole}:${live.session?.revision}`}
+        mrfId={saved.id} editable={false} archiveManager={data.role === "Project Manager"}
+        documents={documents} heading="Documents and links" gallery>
+        {!!monitoring.view?.purchasing.length && <section className="mrf-linked-orders" aria-label="Linked purchase orders">
+          {monitoring.view.purchasing.map(po => <Link className="data-link" key={po.href} href={po.href}><strong>{po.ref}</strong></Link>)}
+        </section>}
+      </MrfDocumentPanel>
+    </div>
+    <section className="panel mrf-detail-materials" aria-label="Materials">
+      <h2>Goods · {saved.draft.items.length} {saved.draft.items.length === 1 ? "material" : "materials"}</h2>
+      <MaterialList items={saved.draft.items} detail />
+    </section>
+    {sitePersonnel && editable && <section className="action-bar">
+      <div>
+        <strong>{saved.status === "draft" ? "Draft request" : "Revision requested"}</strong>
+        <p>{saved.correctionKind === "documents" ? "Replace the supporting PDF and resubmit it for review." : "Update the MRF before submitting it for review."}</p>
+      </div>
+      <Link className="button primary" href={`/requests/${saved.id}/edit`}>Edit MRF</Link>
+    </section>}
+    <MrfReview saved={saved} role={data.role} readOnly={sitePersonnel} />
     {data.role === "Procurement" && (
       <nav className="panel" aria-labelledby="procurement-heading">
         <h2 id="procurement-heading">Procurement</h2>
@@ -116,31 +184,56 @@ function RequestDetail({ saved, data, lifecycle }: { saved: SavedMrf; data: Requ
         </div>
       </nav>
     )}
-    <section className="panel"><h2>Request details</h2><DraftSummary draft={saved.draft} projectId={saved.projectId} data={saved.submitted ? { ...data, projects: data.projects.map(project => project.id === saved.projectId ? { ...project, name: saved.submitted!.projectName } : project) } : data} /></section>
-    <RequestLifecycle key={saved.id} target={saved.id} initial={lifecycle} />
-    <section className="panel"><h2>Recorded responsibility</h2><p>Created by {saved.creatorName} · <time dateTime={saved.createdAt}>{new Date(saved.createdAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</time></p><p>Latest editor: {saved.updaterName} · <time dateTime={saved.updatedAt}>{new Date(saved.updatedAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</time></p><p className="muted">Printed signatory names do not establish approval or submission.</p></section>
-    <MrfDocuments mrfId={saved.id} editable={false} archiveManager={data.role === "Project Manager"} />
-    <MrfReview saved={saved} role={data.role} />
-    {data.role !== "Procurement" && (
-      <>
+    {!sitePersonnel && data.role !== "Procurement" && (
+      <div className="form-actions">
         <Link className="button secondary" href={`/requests/${saved.id}/quotes`}>Supplier quotations</Link>
         <Link className="button secondary" href={purchasingHref}>Comparisons and purchasing</Link>
-      </>
+      </div>
     )}
-    <p className="muted">{availability}</p></>;
+  </div>;
 }
 
-function MaterialList({ items, edit, remove, add }: { items: DraftMaterial[]; edit?: (id: string) => void; remove?: (id: string) => void; add?: () => void }) {
+function MaterialList({ items, edit, remove, add, detail = false }: {
+  items: DraftMaterial[]; edit?: (id: string) => void; remove?: (id: string) => void; add?: () => void; detail?: boolean;
+}) {
   const [selected, setSelected] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const item = items.find(item => item.id === selected);
-  const visible = items.filter(item => `${item.name} ${item.unit} ${item.purpose} ${item.location} ${item.remarks}`.toLowerCase().includes(search.toLowerCase()));
-  if (!items.length && !add) return <p className="muted">No materials added. A draft can be saved without materials.</p>;
+  const visible = detail ? items : items.filter(item => `${item.name} ${item.unit} ${item.purpose} ${item.location} ${item.remarks}`.toLowerCase().includes(search.toLowerCase()));
+  const positions = detail ? new Map(items.map((material, index) => [material.id, index + 1])) : undefined;
+  if (!items.length && !add) return <p className="muted">{detail ? "No materials have been added to this request." : "No materials added. A draft can be saved without materials."}</p>;
   return <><Register className="mrf-material-list" scrollLabel="Requested materials table" embedded rows={visible} unit="materials" resetKey={search} empty={search ? "No materials match this search." : "No materials added. A draft can be saved without materials."}
-    filters={<><Field label="Search materials"><input type="search" value={search} onChange={event => setSearch(event.target.value)} /></Field>{add && <button id="mrf-add-material" type="button" className="button primary" onClick={add}>Add material</button>}</>}
-    headers={<><th scope="col">Material</th><th scope="col">Quantity</th><th scope="col">Unit</th><th scope="col">Date needed</th><th scope="col">Delivery location</th>{edit && <th scope="col">Actions</th>}</>}
-    renderRow={(item) => <MaterialDetailsRow key={item.id} onOpen={() => edit ? edit(item.id) : setSelected(item.id)}><td><MaterialDetailsTrigger onClick={() => edit ? edit(item.id) : setSelected(item.id)}>{shown(item.name)}</MaterialDetailsTrigger></td><td>{shown(item.quantity)}</td><td>{shown(item.unit)}</td><td>{shown(item.neededDate)}</td><td>{shown(item.location)}</td>{edit && <td><div className="mrf-row-actions"><button type="button" className="button secondary" onClick={() => edit(item.id)}>Edit</button><button type="button" className="button secondary" onClick={() => remove?.(item.id)}>Remove</button></div></td>}</MaterialDetailsRow>} />
-    <RecordModal open={!!item} title={shown(item?.name)} onClose={() => setSelected(null)}>{item && <dl className="mrf-draft-summary">{materialFields.map(key => <div key={key}><dt>{labels[key]}</dt><dd>{shown(item[key])}</dd></div>)}</dl>}</RecordModal>
+    filters={detail ? undefined : <><Field label="Search materials"><input type="search" value={search} onChange={event => setSearch(event.target.value)} /></Field>{add && <button id="mrf-add-material" type="button" className="button primary" onClick={add}>Add material</button>}</>}
+    headers={<>
+      {detail && <th scope="col">#</th>}<th scope="col">Material</th><th scope="col">Quantity</th>
+      {!detail && <th scope="col">Unit</th>}<th scope="col">Date needed</th><th scope="col">Delivery location</th>
+      {edit && <th scope="col">Actions</th>}
+    </>}
+    renderRow={item => <MaterialDetailsRow key={item.id} onOpen={() => edit ? edit(item.id) : setSelected(item.id)}>
+      {positions && <td>{positions.get(item.id)}</td>}
+      <th scope="row">
+        <MaterialDetailsTrigger onClick={() => edit ? edit(item.id) : setSelected(item.id)}>{shown(item.name)}</MaterialDetailsTrigger>
+        {detail && item.purpose && <small>{item.purpose}</small>}
+      </th>
+      <td>{detail && item.quantity && item.unit ? `${item.quantity} ${item.unit}` : shown(item.quantity)}</td>
+      {!detail && <td>{shown(item.unit)}</td>}
+      <td>{detail ? dateText(item.neededDate) : shown(item.neededDate)}</td><td>{shown(item.location)}</td>
+      {edit && <td><div className="mrf-row-actions">
+        <button type="button" className="button secondary" onClick={() => edit(item.id)}>Edit</button>
+        <button type="button" className="button secondary" onClick={() => remove?.(item.id)}>Remove</button>
+      </div></td>}
+    </MaterialDetailsRow>} />
+    <RecordModal open={!!item} title={shown(item?.name)} onClose={() => setSelected(null)}>
+      {item && (detail ? <dl className="form-grid mrf-review-fields mrf-material-detail-fields">
+        <div><dt>Requested quantity</dt><dd>{shown(item.quantity)}{item.unit && (item.quantity ? ` ${item.unit}` : ` · ${item.unit}`)}</dd></div>
+        <div><dt>Date needed</dt><dd>{item.neededDate ? <time dateTime={item.neededDate}>{dateText(item.neededDate)}</time> : shown(item.neededDate)}</dd></div>
+        <div><dt>Purpose</dt><dd>{shown(item.purpose)}</dd></div>
+        <div><dt>Delivery location</dt><dd>{shown(item.location)}</dd></div>
+        {item.remarks.trim() && <div className="mrf-material-detail-remarks"><dt>Remarks</dt><dd>{item.remarks}</dd></div>}
+      </dl> : <dl className="mrf-draft-summary">
+        {materialFields.map(key => <div key={key}><dt>{labels[key]}</dt><dd>{shown(item[key])}</dd></div>)}
+      </dl>)}
+    </RecordModal>
   </>;
 }
 

@@ -20,10 +20,10 @@ Use this companion to track the steps toward production. See the [progress track
   Done when each migrated workflow has shared authoritative records and realtime updates, with authorized, transactional, retry-safe and audited changes; prototype data authority/reset paths are retired and deferred operational browser coverage is restored.
   Completed 2026-11-24 at `4d51d1a`. All four 4.19 staff checks and matching combined acceptance passed. See the [final evidence](progress-tracker.md#completed).
 
-- [ ] **5. Complete reliable document and AI integrations.**
-  Done when authorized staff can open the current mapped project folder from the Google Drive sidebar and use optional Gemini autofill from verified MRF and quotation files. Verify protected file access, extraction failure recovery, editable autofill before save, and the user's normal-flow hands-on check. See the [planned units](progress-tracker.md#step-5-planned).
+- [x] **5. Complete reliable document and AI integrations.**
+  Done when authorized staff can open the current mapped project folder from the Google Drive sidebar and use optional Gemini autofill from verified MRF and quotation files. Verify protected file access, extraction failure recovery, editable autofill before save, and the user's normal-flow hands-on check.
 
-  Units 5.1 and 5.2 passed on 2026-11-25. The 5.3 follow-up passed automated and Staging verification on 2026-11-27 and awaits the user's hands-on review. See the [tracker for evidence](progress-tracker.md#in-progress).
+  Completed 2026-12-01 after the user's signed-in quotation walkthrough passed. See the [tracker for Step 5 acceptance evidence](progress-tracker.md#completed).
 
 - [ ] **6. Redesign the UI and agreed workflows.**
   Done when the agreed screens use Tailwind and shared tokens, pass responsive, accessibility and workflow checks, and any agreed workflow changes and associated migrations pass their scoped verification.

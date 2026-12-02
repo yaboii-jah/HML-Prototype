@@ -97,7 +97,7 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   const mrf = ok(await client.rpc('request_command', { actor: siteActor, command: { type: 'createDraft', requestId: randomUUID(), projectId: project, draft } })).record.id;
   const filePrefix = '/api/mrf-documents/files/';
   const fileReads = browser.watchRequests(filePrefix), colleagueReads = second.watchRequests(filePrefix);
-  await browser.navigate(`/requests/${mrf}/edit?autofill=1`); await second.navigate(`/requests/${mrf}`);
+  await browser.navigate(`/requests/${mrf}/edit?autofill=1`); await second.navigate(`/requests/${mrf}/edit?step=details`);
   await browser.fill('input[name=sourceRef]', 'Unsaved details survive file actions');
   const pdf = await PDFDocument.create(); pdf.addPage([400, 500]); const bytes = Buffer.from(await pdf.save());
   const cookies = await cookie(browser);
@@ -187,9 +187,11 @@ export async function checkMrfDocuments({ browser, second, client, login, logout
   }
   await browser.call('Emulation.clearDeviceMetricsOverride');
   await second.navigate(`/requests/${mrf}`);
-  await second.wait("return document.querySelector('.document-current')?.textContent.includes('resumed.pdf')");
-  assert.deepEqual(colleagueReads, [], 'Reloading an attachment does not open PDF bytes');
-  await second.run("[...document.querySelectorAll('.mrf-documents button')].find(b=>b.textContent==='Preview PDF').click()");
+  await second.wait("return document.querySelector('.mrf-document-slide-caption')?.textContent.includes('resumed.pdf')");
+  await second.run("document.querySelector('.mrf-supporting-gallery').scrollIntoView()");
+  await second.wait("return document.querySelector('.mrf-supporting-frame[data-preview=ready] canvas')?.width > 0");
+  assert.ok(colleagueReads.length > 0 && colleagueReads.every(url => url === filePrefix + resumed), 'The gallery reads only the current protected PDF');
+  await second.click('.mrf-supporting-open-desktop');
   await second.wait("return !!document.querySelector('.mrf-documents dialog[open] .pdfViewer canvas')");
   // File access and every transfer action are denied immediately after revocation.
   const secondCookie = await cookie(second);

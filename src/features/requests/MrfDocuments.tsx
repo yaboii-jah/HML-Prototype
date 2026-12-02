@@ -6,6 +6,8 @@ import { InlineError } from "@/src/components/ui/Primitives";
 import { RecordModal } from "@/src/components/ui/RecordModal";
 import { PdfDocumentViewer } from "@/src/components/PdfDocumentViewer";
 import { MrfPdfPicker, MrfPdfRow, type MrfPdfFeedback } from "./MrfPdfPicker";
+import { MrfSupportingGallery } from "./MrfSupportingGallery";
+import { MrfDisclosureChevron } from "./MrfDisclosureChevron";
 import { DOCUMENT_CHUNK_SIZE, MAX_SUPPORTING_PDF, parseDocumentsView, type DocumentsView } from "@/src/domain/requests/documents";
 import { record } from "@/src/domain/projects/projects";
 
@@ -52,21 +54,42 @@ const sizeLabel = (size: number) => size < 1024 ? `${size} bytes` : size < 1024 
 export type MrfUploadStatus = { phase: "preparing" | "verifying" } | { phase: "uploading"; percent: number };
 export type MrfSubmissionPdf = { prepare: (report: (status: MrfUploadStatus) => void) => Promise<DocumentsView> };
 
-export function MrfDocuments({ mrfId, editable: permitted, archiveManager = false, onPendingFile, extraction,
-  deferredUpload, submissionPdf, onFileSelected, selectedFileControls, onUploadStarted, localFile, localFileHash, allowSelection, selectionDisabled, feedback, retrySubmission, pickerRef, onChangePdf }: {
+type MrfDocumentsProps = {
   mrfId: string; editable: boolean; archiveManager?: boolean; onPendingFile?: (pending: boolean) => void; extraction?: (revision: string) => ReactNode;
   deferredUpload?: boolean; submissionPdf?: Ref<MrfSubmissionPdf>; onFileSelected?: (file: File | null) => void;
   selectedFileControls?: ReactNode; onUploadStarted?: () => void; localFile?: File | null; allowSelection?: boolean; selectionDisabled?: boolean;
   feedback?: MrfPdfFeedback; retrySubmission?: () => void; localFileHash?: string;
   pickerRef?: Ref<HTMLInputElement>; onChangePdf?: () => void;
-}) {
-  const { data, error: readError, load, refresh } = useDocuments(`mrfId=${encodeURIComponent(mrfId)}`);
+};
+
+export function MrfDocuments(props: MrfDocumentsProps) {
+  const documents = useDocuments(`mrfId=${encodeURIComponent(props.mrfId)}`);
+  return <MrfDocumentPanel {...props} documents={documents} />;
+}
+
+export function MrfDocumentPanel({ mrfId, editable: permitted, archiveManager = false, onPendingFile, extraction,
+  deferredUpload, submissionPdf, onFileSelected, selectedFileControls, onUploadStarted, localFile, localFileHash,
+  allowSelection, selectionDisabled, feedback, retrySubmission, pickerRef, onChangePdf, heading = "Supporting PDF", gallery = false, children,
+  documents: { data, error: readError, load, refresh },
+}: MrfDocumentsProps & { documents: ReturnType<typeof useDocuments>; heading?: string; gallery?: boolean; children?: ReactNode }) {
   const editable = permitted && data?.editable === true;
+  const current = data?.current;
   const file = localFile ?? null;
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [preview, setPreview] = useState<{ mrfId: string; id: string; title: string } | null>(null);
   const [previewAttempt, setPreviewAttempt] = useState(0);
   const closePreview = useCallback(() => setPreview(null), []);
+  const [unavailableFiles, setUnavailableFiles] = useState<ReadonlySet<string>>(() => new Set());
+  const galleryUnavailable = useCallback((id: string) => {
+    setUnavailableFiles(previous => new Set([...previous, id]));
+    setPreview(null);
+    void load();
+  }, [load]);
+  const openGalleryFile = useCallback((id: string, title: string) => setPreview({ mrfId, id, title }), [mrfId]);
+  const previewId = preview?.id;
+  const galleryPreviewUnavailable = useCallback(() => {
+    if (previewId) galleryUnavailable(previewId);
+  }, [galleryUnavailable, previewId]);
   const previewAvailable = preview?.mrfId === mrfId && (data?.current?.id === preview.id
     || data?.archives.some(archive => archive.files.some(file => file.id === preview.id)));
   if (preview && !previewAvailable) setPreview(null);
@@ -161,15 +184,14 @@ export function MrfDocuments({ mrfId, editable: permitted, archiveManager = fals
       {editable && ["validate", "cleanup"].includes(job.kind) && ["failed", "paused"].includes(job.state) && !job.message?.includes("corrupt") && <button type="button" className="button secondary" disabled={busy || uncertain} onClick={() => void action({ type: "retryFile", jobId: job.id })}>Retry {job.kind === "cleanup" ? "cleanup" : "verification"}</button>}
       {archiveManager && job.kind === "archive" && ["failed", "paused"].includes(job.state) && <div className="form-actions"><button type="button" className="button secondary" disabled={busy || uncertain} onClick={() => void action({ type: "retryArchive", jobId: job.id })}>Retry approved archive</button><button type="button" className="button secondary" disabled={busy || uncertain || !data?.folder} onClick={() => { if (window.confirm("Retry against the current project folder? The previous attempt’s destination and file identities remain recorded.")) void action({ type: "retryArchive", jobId: job.id, useCurrentMapping: true }); }}>Retry using current project folder</button></div>}
     </div>);
-  const current = data?.current;
   const issues = data?.jobs.filter(job => job.kind !== "archive") ?? [];
   const issueCount = issues.filter(job => job.state === "failed" || job.state === "paused").length;
   const changeAction = editable && onChangePdf && <button type="button" className="button secondary"
     disabled={busy || uncertain || selectionDisabled} onClick={onChangePdf}>Change PDF</button>;
   return <section className="panel mrf-documents mrf-uploader" aria-labelledby="supporting-pdf-heading">
     <header className="mrf-uploader-header">
-      <h2 id="supporting-pdf-heading" ref={supportingPdfHeading} tabIndex={-1}>Supporting PDF</h2>
-      <p>Combine the source MRF, key plan and work scope in one PDF.</p>
+      <h2 id="supporting-pdf-heading" ref={supportingPdfHeading} tabIndex={-1}>{heading}</h2>
+      {heading === "Supporting PDF" && <p>Combine the source MRF, key plan and work scope in one PDF.</p>}
     </header>
     {!data && !readError && <p role="status">Loading document status…</p>}
     {(file || editable && (allowSelection || onChangePdf)) && <MrfPdfPicker file={file} feedback={feedback} retry={retrySubmission}
@@ -179,7 +201,9 @@ export function MrfDocuments({ mrfId, editable: permitted, archiveManager = fals
         setError("");
         onFileSelected(selected);
       } : undefined} disabled={busy || uncertain || selectionDisabled} />}
-    {current && (!file || current.sha256 !== localFileHash) && <div className="document-current">
+    {gallery && data && (current || data.archives.length > 0) && <MrfSupportingGallery current={data.current} archives={data.archives}
+      unavailable={unavailableFiles} onOpen={openGalleryFile} onUnavailable={galleryUnavailable} />}
+    {!gallery && current && (!file || current.sha256 !== localFileHash) && <div className="document-current">
       <MrfPdfRow name={current.name} size={sizeLabel(current.size)} status={file ? "Current verified attachment" : "Verified attachment"}
         previous={!!file} feedback={file ? undefined : feedback} retry={retrySubmission} actions={<>
           <button type="button" className="button secondary" onClick={() => setPreview({ mrfId, id: current.id, title: current.name })}>Preview PDF</button>
@@ -190,7 +214,7 @@ export function MrfDocuments({ mrfId, editable: permitted, archiveManager = fals
     {data && !file && !current && !allowSelection && changeAction && <div>
       <button type="button" className="button secondary" disabled={busy || uncertain || selectionDisabled} onClick={onChangePdf}>Choose PDF</button>
     </div>}
-    {data && !file && !current && !allowSelection && !onChangePdf && <p>No supporting PDF selected.</p>}
+    {data && !file && !current && !allowSelection && !onChangePdf && (!gallery || !data.archives.length) && <p>No supporting PDF selected.</p>}
     {editable && !data?.folder && <p role="status">Set up the project document folder before submitting.</p>}
     {editable && file && allowSelection && !feedback?.status && <p className="mrf-file-note">Selected files stay in this tab until submission.</p>}
     {deferredUpload && selectedFileControls}
@@ -203,16 +227,14 @@ export function MrfDocuments({ mrfId, editable: permitted, archiveManager = fals
     </div>)}
     {issues.length > 0 && <details className="mrf-document-issues">
       <summary>
-        <svg className="mrf-issues-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none">
-          <path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        <MrfDisclosureChevron />
         <span>{issueCount ? "Document issues" : "Document activity"}</span>
         {issueCount > 0 && <span className="badge warn">{issueCount} {issueCount === 1 ? "needs" : "need"} attention</span>}
       </summary>
       <div className="mrf-document-jobs">{renderJobs(issues)}</div>
     </details>}
     {renderJobs(data?.jobs.filter(job => job.kind === "archive") ?? [])}
-    {!!data?.archives.length && <>
+    {!gallery && !!data?.archives.length && <>
       <h3>Approved document versions</h3>
       {data.archives.map(archive => <div key={archive.id}>
         <p><strong>Version {archive.version}</strong> · Approved by {archive.approvedBy} · <time dateTime={archive.approvedAt}>{new Date(archive.approvedAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</time> · {archive.complete ? "Archive complete" : "Archive pending"}</p>
@@ -228,11 +250,13 @@ export function MrfDocuments({ mrfId, editable: permitted, archiveManager = fals
     <InlineError message={error || readError} />
     {uncertain && <button type="button" className="button secondary" disabled={busy} onClick={() => void action(command.current ?? {})}>Retry same file action</button>}
     {(error || readError) && <button type="button" className="button secondary" disabled={busy} onClick={() => { command.current = null; setUncertain(false); void load(); }}>Review current file status</button>}
+    {children}
     <RecordModal open={Boolean(preview && previewAvailable)} title={preview?.title ?? "PDF preview"} onClose={closePreview}>
       {preview && previewAvailable && <>
         <div className="mrf-pdf-preview">
           <PdfDocumentViewer key={`${preview.id}:${previewAttempt}`} compact fileName={preview.title}
-            sourceUrl={`/api/mrf-documents/files/${preview.id}`} onUnavailable={closePreview}
+            sourceUrl={`/api/mrf-documents/files/${preview.id}`}
+            onUnavailable={gallery ? galleryPreviewUnavailable : closePreview}
             onRetry={() => setPreviewAttempt(attempt => attempt + 1)}/>
         </div>
         <div className="form-actions">

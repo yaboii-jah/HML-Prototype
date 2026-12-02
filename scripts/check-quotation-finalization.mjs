@@ -469,12 +469,13 @@ async function checkFinalization({
     "approved MRF archive readiness",
   );
   await second.navigate(`/requests/${mrf}`);
-  await second.run(
-    "const input=document.querySelector('#mrf-review-heading ~ .field textarea');input.focus();input.select()",
-  );
-  await second.call("Input.insertText", {
-    text: "Check corrected supporting plans",
-  });
+  await second.wait("return !!document.querySelector('.mrf-supporting-gallery')");
+  if (await second.run("return [...document.querySelectorAll('.mrf-review-panel button')].some(button=>button.textContent==='I reviewed the current request')")) {
+    await click(second, "I reviewed the current request");
+  }
+  const correctionReason = '.mrf-review-panel .field textarea';
+  await second.wait(`return !!document.querySelector(${JSON.stringify(correctionReason + ':not(:disabled)')})`);
+  await second.fill(correctionReason, "Check corrected supporting plans");
   await click(second, "Open correction");
   await browser.wait(
     "return document.querySelector('.quotation-revision')?.textContent.includes('Current MRF approval/archive is unavailable')",
@@ -487,6 +488,7 @@ async function checkFinalization({
   await logout(second);
   await login(second, manager);
   await second.navigate(`/requests/${mrf}`);
+  await second.wait("return !!document.querySelector('.mrf-supporting-gallery')");
   await click(second, "Approve MRF");
   await browser.wait(
     "return [...document.querySelectorAll('button')].some(b=>b.textContent==='Review corrected MRF'&&!b.disabled)",

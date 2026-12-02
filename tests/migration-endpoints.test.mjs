@@ -33,6 +33,7 @@ test('every disabled endpoint denies forged snapshots without reading bodies or 
       'app/api/quotation-intake/route.ts', 'app/api/quotation-intake/uploads/[id]/route.ts',
       'app/api/monitoring/view/route.ts', 'app/api/monitoring/consumption.csv/route.ts',
       'app/api/mrf-documents/files/[id]/route.ts', 'app/api/mrf-documents/uploads/[id]/route.ts',
+      'app/api/mrf-documents/[id]/preview/route.ts', // Covered by mrf-form-preview.test.mjs.
       'app/api/quotation-files/route.ts', 'app/api/quotation-files/[id]/route.ts',
       'app/api/quotation-files/uploads/[id]/route.ts', 'app/api/quotation-revisions/[id]/review/route.ts',
       'app/api/comparison-artifacts/[id]/route.ts', 'app/api/purchase-order-drafts/[id]/preview/route.ts',

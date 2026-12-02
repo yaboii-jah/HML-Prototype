@@ -21,6 +21,7 @@ const reviewEventLabels: Record<string, string> = {
   reject: "Rejected",
   correction_opened: "Correction opened",
 };
+const expandedHistoryLimit = 5;
 
 export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = saved.version, disabled = false, readOnly = false,
   extractionProposalId, browserAutofill, selectedPdfName, prepareAttachment, onExtractionStale, onSubmitted, onPendingChange,
@@ -135,10 +136,12 @@ export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = 
       {history}
     </details>}
   </>;
-  return <section className="panel" aria-labelledby="mrf-review-heading">
-    <h2 id="mrf-review-heading">Submission and review</h2>
-    <p role="status">{mrfStatusLabel(saved)}</p>
-    {saved.submitted && <p>Submitted project: {saved.submitted.projectName} · {saved.submitted.projectLocation}</p>}
+  return <section className="panel mrf-review-panel" aria-labelledby="mrf-review-heading">
+    <div className="mrf-review-panel-heading">
+      <h2 id="mrf-review-heading">Submission and review</h2>
+      <span role="status"><Badge value={saved.status}>{mrfStatusLabel(saved)}</Badge></span>
+    </div>
+    {saved.submitted && <p className="mrf-submitted-project">{saved.submitted.projectName}{saved.submitted.projectLocation && ` · ${saved.submitted.projectLocation}`}</p>}
     {editable && <>
       <p>Submit a funded scope, complete material requirements and one verified supporting PDF. Printed names remain separate from the people submitting and reviewing.</p>
       {!onFileFeedback && <p>PDF for submission: {selectedPdfName ?? data?.current?.name ?? "No validated supporting PDF"}</p>}
@@ -166,7 +169,12 @@ export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = 
       {editable && uploadStatus?.phase !== "uploading" && <div className="mrf-progress-wait" aria-hidden="true"><span /></div>}
     </div>}
     {recovery}
-    <h3>Review history</h3>
-    {saved.history.length ? history : <p>No submissions or review decisions yet.</p>}
+    {saved.history.length > expandedHistoryLimit ? <details className="mrf-detail-review-history mrf-long-review-history">
+      <summary><MrfDisclosureChevron />Review history <span className="muted">{saved.history.length} events</span></summary>
+      {history}
+    </details> : <div className="mrf-detail-review-history">
+      <h3>Review history</h3>
+      {saved.history.length ? history : <p className="muted">No submissions or review decisions yet.</p>}
+    </div>}
   </section>;
 }

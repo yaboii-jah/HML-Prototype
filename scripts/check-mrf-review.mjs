@@ -48,9 +48,13 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   await click(second, 'Save and submit');
   await browser.wait("return document.querySelector('input[name=sourceRef]')?.closest('fieldset').disabled&&document.body.innerText.includes('This request is locked')");
   assert.equal(await browser.run("return document.querySelector('input[name=sourceRef]').value"), 'Preserved across submission');
-  await logout(second); await login(second, manager); await second.navigate(`/requests/${mrf}`);
-  await second.wait("return !!document.querySelector('.document-current')");
-  await fill(second, '#mrf-review-heading ~ .field textarea', 'Clarify the request');
+  await logout(second); await login(second, manager); await second.navigate('/requests');
+  await second.wait(`return !!document.querySelector('.mrf-register-page a[href="/requests/${mrf}"]')`);
+  assert.deepEqual(await second.run("return [...document.querySelectorAll('.mrf-register-page th')].map(cell=>cell.textContent)"), ['MRF / material', 'Project', 'Earliest needed', 'Status', 'Updated']);
+  assert.equal(await second.run(`return !!document.querySelector('.mrf-register-page a[href="/requests/${mrf}"]').closest('tr').querySelector('.badge')&&!document.querySelector('.mrf-register-page a[href="/requests/new"]')`), true);
+  await second.navigate(`/requests/${mrf}`);
+  await second.wait("return !!document.querySelector('.mrf-supporting-gallery')");
+  await fill(second, '.mrf-review-panel .field textarea', 'Clarify the request');
   await click(second, 'Return for changes');
   await browser.wait("return document.body.innerText.includes('Returned')&&!document.querySelector('input[name=sourceRef]').closest('fieldset').disabled");
   await click(browser, 'I reviewed the latest MRF; keep my draft');
@@ -69,21 +73,35 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   await until(async () => (await current(mrf)).status === 'approved', 'approval committed');
   await second.wait("return document.body.innerText.includes('Retry approved archive')");
   assert.equal((await current(mrf)).procurementReady, false);
+  await second.navigate(`/requests/${mrf}`);
+  const preview = await second.run(`const response=await fetch('/api/mrf-documents/${mrf}/preview?version=${(await current(mrf)).version}');return {status:response.status,type:response.headers.get('content-type'),result:response.ok?new TextDecoder().decode((await response.arrayBuffer()).slice(0,5)):await response.text()};`);
+  assert.deepEqual(preview, { status: 200, type: 'application/pdf', result: '%PDF-' });
+  await click(second, 'Preview MRF form');
+  await second.wait("return !!document.querySelector('dialog[open] .pdfViewer canvas, .mrf-general-heading [role=alert]')");
+  assert.equal(await second.run("return document.querySelector('.mrf-general-heading [role=alert]')?.textContent || null"), null);
+  await second.click('dialog[open] .record-modal-close');
   drive.files.get(mapping.folder_id).trashed = false;
   await click(second, 'Retry approved archive');
   await until(async () => (await current(mrf)).procurementReady, 'verified archive completion');
-  await browser.wait("return document.body.innerText.includes('Approved document versions')&&document.body.innerText.includes('Archive complete')");
-  assert.deepEqual(reads, [], 'Approval and archive refresh do not open PDF bytes');
+  const galleryVersion = '.mrf-document-version select';
+  await browser.wait("return [...document.querySelectorAll('.mrf-document-version option')].some(option=>option.textContent==='Approved version 1')");
   const cookie = (await browser.call('Network.getAllCookies')).cookies.filter(c => c.domain === '127.0.0.1').map(c => `${c.name}=${c.value}`).join('; ');
   const files = JSON.parse((await sql(`select jsonb_agg(to_jsonb(f)||jsonb_build_object('providerId',case f.kind when 'form' then a.form_file_id else a.supporting_file_id end))
     from private.mrf_archive_files f join private.mrf_archive_snapshots s on s.id=f.snapshot_id
     join private.mrf_archives a on a.snapshot_id=s.id where s.request_id='${mrf}';`)).output.trim());
-  for (const file of files) {
-    const label = file.kind === 'form' ? 'Preview approved MRF' : 'Preview approved supporting PDF';
-    await click(browser, label);
+  assert.ok(files.every(file => !reads.includes(filePrefix + file.id)), 'Archive refresh does not open archived PDF bytes');
+  await browser.run(`const select=document.querySelector(${JSON.stringify(galleryVersion)});select.value=[...select.options].find(option=>option.textContent==='Approved version 1').value;select.dispatchEvent(new Event('change',{bubbles:true}));`);
+  await browser.wait("return document.querySelector('.mrf-document-version-meta')?.textContent.includes('Archive complete')");
+  for (const file of files.toSorted((a, b) => Number(a.kind === 'supporting') - Number(b.kind === 'supporting'))) {
+    const label = file.kind === 'form' ? 'Approved MRF' : 'Approved supporting PDF';
+    await browser.wait(`return document.querySelector('.mrf-document-slide-caption strong')?.textContent===${JSON.stringify(label)}`);
+    const download = await browser.run("return document.querySelector('.mrf-document-gallery-actions a[download]').getAttribute('href')");
+    assert.equal(download, filePrefix + file.id + '?download=1');
+    await browser.click('.mrf-supporting-open-desktop');
     await browser.wait("return Array.from(document.querySelectorAll('.mrf-documents dialog[open] [aria-busy=false] .pdfViewer canvas')).some(canvas=>canvas.checkVisibility()&&canvas.width>0)");
     assert.ok(reads.includes(filePrefix + file.id));
     await browser.click('.mrf-documents dialog[open] .record-modal-close');
+    if (file.kind === 'form') await browser.click('.mrf-document-gallery-actions button:last-child');
     const provider = drive.files.get(file.providerId);
     const category = drive.files.get(provider.parents[0]);
     const requestFolder = drive.files.get(category.parents[0]);
@@ -93,9 +111,23 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
     const response = await fetch(base + '/api/mrf-documents/files/' + file.id, { headers: { Cookie: cookie, Origin: base } });
     assert.equal(response.status, 200); assert.match(response.headers.get('cache-control'), /private.*no-store/);
     const body = Buffer.from(await response.arrayBuffer()); assert.equal(body.length, file.size);
+    const downloaded = await fetch(base + download, { headers: { Cookie: cookie, Origin: base } });
+    assert.equal(downloaded.status, 200);
+    assert.match(downloaded.headers.get('content-disposition'), /^attachment;/);
+    assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), body);
     if (file.kind === 'supporting') assert.equal(createHash('sha256').update(body).digest('hex'), createHash('sha256').update(bytes).digest('hex'));
     const range = await fetch(base + '/api/mrf-documents/files/' + file.id, { headers: { Cookie: cookie, Origin: base, Range: 'bytes=0-4' } });
     assert.equal(range.status, 206); assert.equal(await range.text(), '%PDF-');
+  }
+  await browser.run("const previous=document.querySelector('.mrf-document-gallery-actions button');previous.focus();previous.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}));");
+  await browser.wait("return document.querySelector('.mrf-document-slide-caption span')?.textContent==='1 of 2'");
+  await browser.call('Emulation.setDeviceMetricsOverride', { width: 375, height: 1000, deviceScaleFactor: 1, mobile: true });
+  try {
+    await browser.run("const slide=document.querySelector('.mrf-document-swipe');for(const [type,x] of [['touchstart',230],['touchend',130]]){const touch=new Touch({identifier:1,target:slide,clientX:x,clientY:100});slide.dispatchEvent(new TouchEvent(type,{bubbles:true,touches:type==='touchstart'?[touch]:[],changedTouches:[touch]}));}");
+    await browser.wait("return document.querySelector('.mrf-document-slide-caption span')?.textContent==='2 of 2'");
+    assert.equal(await browser.run("const link=document.querySelector('.mrf-supporting-open-mobile');return link.checkVisibility()&&link.target==='_blank'"),true);
+  } finally {
+    await browser.call('Emulation.clearDeviceMetricsOverride');
   }
   assert.ok(reads.every(url => !url.includes('download=1')), 'Archived PDF previews do not download');
   browser.stopWatchingRequests(filePrefix);
@@ -104,8 +136,8 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   ok(await client.from('profiles').insert({ user_id: procurement.id, display_name: 'Review Procurement', is_active: true }));
   ok(await client.from('role_grants').insert({ user_id: procurement.id, role: 'Procurement' }));
   await logout(second); await login(second, procurement); await second.navigate(`/requests/${mrf}`);
-  await second.wait("return !!document.querySelector('.document-current')");
-  await fill(second, '#mrf-review-heading ~ .field textarea', 'Correct the requirement');
+  await second.wait("return !!document.querySelector('.mrf-supporting-gallery')");
+  await fill(second, '.mrf-review-panel .field textarea', 'Correct the requirement');
   await click(second, 'Open correction');
   await browser.wait("return document.body.innerText.includes('Full correction')");
   assert.equal((await current(mrf)).procurementReady, false);
@@ -116,10 +148,11 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   await click(browser, 'Save and submit');
   await browser.wait(`return location.pathname==='/requests/${mrf}'`);
   await logout(second); await login(second, manager); await second.navigate(`/requests/${mrf}`);
+  await second.wait("return !!document.querySelector('.mrf-supporting-gallery')");
   assert.equal(await second.run("return [...document.querySelectorAll('button')].some(b=>b.textContent==='Reject MRF')"), false);
   await click(second, 'Approve MRF');
   await until(async () => (await current(mrf)).procurementReady, 'corrected archive completion');
-  await browser.wait("return document.body.innerText.includes('Version 2')&&document.body.innerText.includes('Version 1')");
+  await browser.wait("return ['Approved version 2','Approved version 1'].every(label=>[...document.querySelectorAll('.mrf-document-version option')].some(option=>option.textContent===label))");
   assert.equal((await sql(`select count(*) from private.mrf_archive_files f join private.mrf_archive_snapshots s on s.id=f.snapshot_id where s.request_id='${mrf}';`)).output.trim(), '4');
   for (const width of [1440,375]) {
     await browser.call('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: width===375 });

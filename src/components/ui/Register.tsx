@@ -51,9 +51,11 @@ export function RegisterFrame({ children, footer, filters, embedded = false, cla
   </section>;
 }
 
-export function ViewTabs({ labels, active, onChange, id }: { labels: string[]; active: number; onChange: (index: number) => void; id: string }) {
-  return <div className="view-tabs" role="tablist" aria-label="Views">{labels.map((label, index) => <button key={label} id={`${id}-tab-${index}`} type="button" role="tab" aria-selected={active === index} aria-controls={`${id}-panel-${index}`} tabIndex={active === index ? 0 : -1} onClick={() => onChange(index)} onKeyDown={event => {
+export function ViewTabs({ labels, counts, active, onChange, id, label: groupLabel = "Views" }: {
+  labels: string[]; counts?: number[]; active: number; onChange: (index: number) => void; id: string; label?: string;
+}) {
+  return <div className="view-tabs" role="tablist" aria-label={groupLabel}>{labels.map((label, index) => <button key={label} id={`${id}-tab-${index}`} type="button" role="tab" aria-selected={active === index} aria-controls={`${id}-panel-${index}`} tabIndex={active === index ? 0 : -1} onClick={() => onChange(index)} onKeyDown={event => {
     const next = event.key === "ArrowRight" ? (index + 1) % labels.length : event.key === "ArrowLeft" ? (index - 1 + labels.length) % labels.length : event.key === "Home" ? 0 : event.key === "End" ? labels.length - 1 : -1;
     if (next < 0) return; event.preventDefault(); onChange(next); document.getElementById(`${id}-tab-${next}`)?.focus();
-  }}>{label}</button>)}</div>;
+  }}>{label}{counts && <> <span>({counts[index]})</span></>}</button>)}</div>;
 }
