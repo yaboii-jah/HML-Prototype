@@ -131,7 +131,7 @@ function RequestDetail({ saved, data, lifecycle }: { saved: SavedMrf; data: Requ
       <RecordHeader backHref="/requests" backLabel="Material requests" eyebrow={projectName ?? ""} title={saved.ref}
         badges={<Badge value={saved.status}>{mrfStatusLabel(saved)}</Badge>} />
     </div>
-    {data.role === "Procurement" && <ProcurementSourcing saved={saved} monitoring={monitoring} />}
+    {data.role === "Procurement" && <ProcurementSourcing saved={saved} />}
     <RequestLifecycle {...monitoring} />
     <div className="mrf-detail-grid">
       <section className="panel" aria-labelledby="mrf-general-heading">
@@ -164,7 +164,7 @@ function RequestDetail({ saved, data, lifecycle }: { saved: SavedMrf; data: Requ
     </div>
     <section className="panel mrf-detail-materials" aria-label="Materials">
       <h2>Goods · {saved.draft.items.length} {saved.draft.items.length === 1 ? "material" : "materials"}</h2>
-      <MaterialList items={saved.draft.items} detail />
+      <RequestedGoods items={saved.draft.items} />
     </section>
     {sitePersonnel && editable && <section className="action-bar">
       <div>
@@ -183,12 +183,8 @@ function RequestDetail({ saved, data, lifecycle }: { saved: SavedMrf; data: Requ
   </div>;
 }
 
-function ProcurementSourcing({ saved, monitoring }: {
-  saved: SavedMrf;
-  monitoring: ReturnType<typeof useMonitoring<"lifecycle">>;
-}) {
+function ProcurementSourcing({ saved }: { saved: SavedMrf }) {
   const requestHref = `/requests/${saved.id}`;
-  const items = monitoring.view?.items ?? [];
   const pause = saved.correctionKind ? "Sourcing changes are paused until the correction is approved and archived."
     : saved.status === "approved" ? "Sourcing changes are paused until the approved PDFs finish archiving."
       : "Sourcing starts after Project Manager approval and archiving.";
@@ -202,59 +198,57 @@ function ProcurementSourcing({ saved, monitoring }: {
       <Link className="button secondary" href={`${requestHref}/purchasing#compare-and-award`} prefetch={false}>Compare &amp; award</Link>
       <Link className="button secondary" href={`${requestHref}/purchasing#po-preparation`} prefetch={false}>PO preparation</Link>
     </nav>
-    {items.length > 0 && <>
-      <h3>Remaining demand</h3>
-      <p>{items.every(item => Number(item.unassigned) === 0)
-        ? "All requested quantities have a sourcing allocation."
-        : "Remaining quantities exclude existing allocations and stock under suitability review."}</p>
-      <Register embedded rows={items} unit="materials" scrollLabel="Remaining material demand"
-        headers={<><th scope="col">Material</th><th scope="col">Requested</th><th scope="col">Remaining</th></>}
-        renderRow={item => <tr key={item.id}><th scope="row">{item.material}</th>
-          <td>{item.requested} {item.unit}</td><td><strong>{item.unassigned} {item.unit}</strong></td></tr>} />
-    </>}
   </section>;
 }
 
-function MaterialList({ items, edit, remove, add, detail = false }: {
-  items: DraftMaterial[]; edit?: (id: string) => void; remove?: (id: string) => void; add?: () => void; detail?: boolean;
+function RequestedGoods({ items }: { items: DraftMaterial[] }) {
+  if (!items.length) return <p className="muted">No materials have been added to this request.</p>;
+  const positions = new Map(items.map((item, index) => [item.id, index + 1]));
+  return <Register className="mrf-material-list" scrollLabel="Requested materials table" embedded rows={items} unit="materials"
+    headers={<><th scope="col">#</th><th scope="col">Material</th><th scope="col">Quantity</th>
+      <th scope="col">Date needed</th><th scope="col">Delivery location</th></>}
+    renderRow={item => <tr key={item.id}>
+      <td>{positions.get(item.id)}</td>
+      <th scope="row">{shown(item.name)}
+        {item.purpose && <small>{item.purpose}</small>}
+        {item.remarks.trim() && <small><strong>Remarks</strong> {item.remarks}</small>}
+      </th>
+      <td>{shown(item.quantity)}{item.unit && (item.quantity ? ` ${item.unit}` : ` · ${item.unit}`)}</td>
+      <td>{item.neededDate ? <time dateTime={item.neededDate}>{dateText(item.neededDate)}</time> : shown(item.neededDate)}</td>
+      <td>{shown(item.location)}</td>
+    </tr>} />;
+}
+
+function MaterialList({ items, edit, remove, add }: {
+  items: DraftMaterial[]; edit?: (id: string) => void; remove?: (id: string) => void; add?: () => void;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const item = items.find(item => item.id === selected);
-  const visible = detail ? items : items.filter(item => `${item.name} ${item.unit} ${item.purpose} ${item.location} ${item.remarks}`.toLowerCase().includes(search.toLowerCase()));
-  const positions = detail ? new Map(items.map((material, index) => [material.id, index + 1])) : undefined;
-  if (!items.length && !add) return <p className="muted">{detail ? "No materials have been added to this request." : "No materials added. A draft can be saved without materials."}</p>;
+  const visible = items.filter(item => `${item.name} ${item.unit} ${item.purpose} ${item.location} ${item.remarks}`.toLowerCase().includes(search.toLowerCase()));
+  if (!items.length && !add) return <p className="muted">No materials added. A draft can be saved without materials.</p>;
   return <><Register className="mrf-material-list" scrollLabel="Requested materials table" embedded rows={visible} unit="materials" resetKey={search} empty={search ? "No materials match this search." : "No materials added. A draft can be saved without materials."}
-    filters={detail ? undefined : <><Field label="Search materials"><input type="search" value={search} onChange={event => setSearch(event.target.value)} /></Field>{add && <button id="mrf-add-material" type="button" className="button primary" onClick={add}>Add material</button>}</>}
+    filters={<><Field label="Search materials"><input type="search" value={search} onChange={event => setSearch(event.target.value)} /></Field>{add && <button id="mrf-add-material" type="button" className="button primary" onClick={add}>Add material</button>}</>}
     headers={<>
-      {detail && <th scope="col">#</th>}<th scope="col">Material</th><th scope="col">Quantity</th>
-      {!detail && <th scope="col">Unit</th>}<th scope="col">Date needed</th><th scope="col">Delivery location</th>
+      <th scope="col">Material</th><th scope="col">Quantity</th>
+      <th scope="col">Unit</th><th scope="col">Date needed</th><th scope="col">Delivery location</th>
       {edit && <th scope="col">Actions</th>}
     </>}
     renderRow={item => <MaterialDetailsRow key={item.id} onOpen={() => edit ? edit(item.id) : setSelected(item.id)}>
-      {positions && <td>{positions.get(item.id)}</td>}
       <th scope="row">
         <MaterialDetailsTrigger onClick={() => edit ? edit(item.id) : setSelected(item.id)}>{shown(item.name)}</MaterialDetailsTrigger>
-        {detail && item.purpose && <small>{item.purpose}</small>}
       </th>
-      <td>{detail && item.quantity && item.unit ? `${item.quantity} ${item.unit}` : shown(item.quantity)}</td>
-      {!detail && <td>{shown(item.unit)}</td>}
-      <td>{detail ? dateText(item.neededDate) : shown(item.neededDate)}</td><td>{shown(item.location)}</td>
+      <td>{shown(item.quantity)}</td><td>{shown(item.unit)}</td>
+      <td>{shown(item.neededDate)}</td><td>{shown(item.location)}</td>
       {edit && <td><div className="mrf-row-actions">
         <button type="button" className="button secondary" onClick={() => edit(item.id)}>Edit</button>
         <button type="button" className="button secondary" onClick={() => remove?.(item.id)}>Remove</button>
       </div></td>}
     </MaterialDetailsRow>} />
     <RecordModal open={!!item} title={shown(item?.name)} onClose={() => setSelected(null)}>
-      {item && (detail ? <dl className="form-grid mrf-review-fields mrf-material-detail-fields">
-        <div><dt>Requested quantity</dt><dd>{shown(item.quantity)}{item.unit && (item.quantity ? ` ${item.unit}` : ` · ${item.unit}`)}</dd></div>
-        <div><dt>Date needed</dt><dd>{item.neededDate ? <time dateTime={item.neededDate}>{dateText(item.neededDate)}</time> : shown(item.neededDate)}</dd></div>
-        <div><dt>Purpose</dt><dd>{shown(item.purpose)}</dd></div>
-        <div><dt>Delivery location</dt><dd>{shown(item.location)}</dd></div>
-        {item.remarks.trim() && <div className="mrf-material-detail-remarks"><dt>Remarks</dt><dd>{item.remarks}</dd></div>}
-      </dl> : <dl className="mrf-draft-summary">
+      {item && <dl className="mrf-draft-summary">
         {materialFields.map(key => <div key={key}><dt>{labels[key]}</dt><dd>{shown(item[key])}</dd></div>)}
-      </dl>)}
+      </dl>}
     </RecordModal>
   </>;
 }

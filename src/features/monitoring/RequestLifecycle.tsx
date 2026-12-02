@@ -8,9 +8,9 @@ import type { MonitoringView } from "@/src/domain/monitoring/contracts";
 import "./monitoring.css";
 
 const quantities = [
-  ["Requested", "requested"], ["Suitability hold", "hold"], ["Saved awards", "awarded"],
+  ["Requested", "requested"], ["Remaining demand", "unassigned"], ["Suitability hold", "hold"], ["Saved awards", "awarded"],
   ["Purchasing in progress", "purchasing"], ["Source release pending", "releasePending"],
-  ["Confirmed supply", "confirmed"], ["Unassigned", "unassigned"],
+  ["Confirmed supply", "confirmed"],
   ["Accepted at site", "accepted"], ["Posted to inventory", "posted"],
 ] as const;
 
@@ -22,11 +22,16 @@ export function RequestLifecycle({ view, error, refresh }: {
     {error && <><InlineError message={error}/><button className="button secondary" onClick={refresh}>Retry</button></>}
     {!view && !error && <p role="status">Checking material progress…</p>}
     {view && <>
-      {view.items.length > 0 ? <Register embedded rows={view.items} unit="materials" scrollLabel="Material lifecycle table"
+      {view.items.length > 0 ? <>
+        <p>{view.items.every(item => Number(item.unassigned) === 0)
+          ? "All requested quantities have a sourcing allocation."
+          : "Remaining demand excludes existing allocations and stock under suitability review."}</p>
+        <Register embedded rows={view.items} unit="materials" scrollLabel="Material lifecycle table"
         tableClassName="monitoring-quantity-table"
         headers={<><th scope="col">Material / unit</th>{quantities.map(([title]) => <th key={title} scope="col">{title}</th>)}</>}
         renderRow={item => <tr key={item.id}><th scope="row">{item.material}<small>{item.unit}</small></th>
-          {quantities.map(([, key]) => <td key={key}>{item[key]}</td>)}</tr>} />
+          {quantities.map(([, key]) => <td key={key}>{key === "unassigned" ? <strong>{item[key]}</strong> : item[key]}</td>)}</tr>} />
+      </>
         : <p>Approved quantities appear here after Project Manager approval.</p>}
       {view.blockers.length > 0 && <ul className="monitoring-dependencies">{view.blockers.map(blocker => <li key={blocker}>{blocker}</li>)}</ul>}
       <LinkedLifecycleRecords key={view.target} view={view} />

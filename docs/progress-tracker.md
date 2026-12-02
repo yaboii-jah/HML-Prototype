@@ -25,7 +25,7 @@
 
 ## In Progress
 
-- Step 6.3 brings the four sourcing actions and a per-material remaining-demand summary together near the top of the MRF detail for Procurement. Existing quantity allocations and archive gating are reused. The manual Procurement walkthrough is pending.
+- Step 6.3 puts the four sourcing actions near the top of the MRF detail for Procurement. The follow-up consolidates remaining demand into Material lifecycle and shows purpose and remarks directly in Goods across roles. Production build, focused lint, and isolated Edge checks for Procurement, Project Manager, and Site Personnel passed in both themes from 320 to 1440 px. At `9ca1777`, [Verify](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46872268272) and [signed-in database acceptance](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46872268365) passed, including navigation through all four actions. [Draft PR #67](https://github.com/yaboii-jah/HML-Prototype/pull/67) awaits the manual Procurement walkthrough.
 
 - On 2026-12-02, the authorized staging reset restored `TGC-MRF-0014` to Submitted at version 5 for the Step 6.2 PM walkthrough. Post-reset verification confirmed the original submission and PDF, the retained rejection, and the new review and audit entries.
 
