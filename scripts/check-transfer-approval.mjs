@@ -38,12 +38,23 @@ export async function checkTransferApproval({ browser,second,client,sql,login,lo
   await logout(browser); await login(browser,procurement);
   await browser.navigate(`/stock-transfers/source/${fixture.request}`);
   await browser.wait("return !!document.querySelector('.live-stock-sourcing tbody select')");
-  const stock = (id, row = 0) => browser.run(`const select=document.querySelectorAll('.live-stock-sourcing tbody select[aria-label^="Stock for"]')[${row}];select.value=${JSON.stringify(id)};select.dispatchEvent(new Event('change',{bubbles:true}));`);
+  const chooseSource = (id, stockId) => browser.wait(`const source=document.querySelector('.stock-source-fields select');
+    if (source?.value===${JSON.stringify(id)} && [...document.querySelectorAll('.stock-source-control option')].some(option=>option.value===${JSON.stringify(stockId)})) return true;
+    if (source && [...source.options].some(option=>option.value===${JSON.stringify(id)})) {
+      source.value=${JSON.stringify(id)};source.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    return false;`);
+  const stock = (id, row = 0) => browser.wait(`const select=document.querySelectorAll('.live-stock-sourcing tbody select[aria-label^="Stock for"]')[${row}];
+    if (select?.value===${JSON.stringify(id)} && select.closest('tr').querySelector('input[inputmode=decimal]')) return true;
+    if (select && [...select.options].some(option=>option.value===${JSON.stringify(id)})) {
+      select.value=${JSON.stringify(id)};select.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    return false;`);
   const quantityAt = row => `.live-stock-sourcing tbody tr:nth-child(${row}) input[inputmode=decimal]`;
-  await field(browser,'Source project',other.source);
+  await chooseSource(other.source,other.direct);
   await stock(other.direct);
   await browser.fill(quantityAt(1),'2');
-  await field(browser,'Source project',fixture.source);
+  await chooseSource(fixture.source,fixture.direct);
   await stock(fixture.direct);
   await browser.fill(quantityAt(1),'11');
   await click(browser,'Review selections');
@@ -59,7 +70,7 @@ export async function checkTransferApproval({ browser,second,client,sql,login,lo
   await click(browser,'Send requests');
   await browser.wait("return document.body.textContent.includes('Awaiting destination review')&&document.body.textContent.includes('Awaiting source approval')");
   const rows=JSON.parse((await sql(`select jsonb_object_agg(status,id) from private.transfers where request_id='${fixture.request}';`)).output.trim());
-  await field(browser,'Source project',other.source);
+  await chooseSource(other.source,other.direct);
   await browser.wait("return document.querySelector('.live-stock-sourcing input[inputmode=decimal]')?.value==='2'");
 
   await logout(second); await login(second,destination); await second.navigate(`/stock-transfers/${rows.review_pending}`);
