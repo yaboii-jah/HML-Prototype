@@ -202,13 +202,12 @@
   overflow-wrap: anywhere;
 }
 
-.mrf-detail-materials .material-name-trigger {
-  @apply max-w-full whitespace-normal text-start;
-  overflow-wrap: anywhere;
+.mrf-detail-materials tbody th {
+  @apply whitespace-normal;
 }
 
 .mrf-detail-materials tbody th small {
-  @apply mt-1 block font-normal;
+  @apply mt-1 block max-w-none overflow-visible whitespace-pre-wrap font-normal;
   color: var(--muted);
 }
 
@@ -615,14 +614,6 @@ html[data-theme="dark"] .mrf-review-fields dt {
 
 .mrf-review-summary .mrf-review-fields > div:last-child dd {
   @apply min-h-14;
-}
-
-.mrf-material-detail-fields > div {
-  @apply pb-0;
-}
-
-.mrf-material-detail-remarks {
-  @apply col-span-full;
 }
 
 .mrf-submit-panel > p {

@@ -35,7 +35,7 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   await logout(second); await login(second, staff[1]); await login(browser, staff[0]);
   const siteActor = await actor(second);
   const form = { scopeId: scope, requestDate: '2026-11-03', sourceRef: '', requestedBy: 'Printed requester', approvedBy: 'Printed approver', purchaser: 'Printed buyer', financeOfficer: 'Printed finance', specialInstructions: '',
-    items: [{ id: randomUUID(), name: 'Exact material', quantity: '12.125', unit: 'pc', neededDate: '2026-11-04', location: 'Site', purpose: '', remarks: '' }] };
+    items: [{ id: randomUUID(), name: 'Exact material', quantity: '12.125', unit: 'pc', neededDate: '2026-11-04', location: 'Site', purpose: 'Fixture installation', remarks: 'Keep dry on site' }] };
   const mrf = ok(await client.rpc('request_command', { actor: siteActor, command: { type: 'createDraft', requestId: randomUUID(), projectId: project, draft: form } })).record.id;
   await browser.navigate(`/requests/${mrf}/edit`); await second.navigate(`/requests/${mrf}/edit`);
   await fill(browser, 'input[name=sourceRef]', 'Preserved across submission');
@@ -137,9 +137,28 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   ok(await client.from('role_grants').insert({ user_id: procurement.id, role: 'Procurement' }));
   await logout(second); await login(second, procurement); await second.navigate(`/requests/${mrf}`);
   await second.wait("return !!document.querySelector('.mrf-supporting-gallery')");
+  await second.wait("const table=document.querySelector('[aria-label=\"Material lifecycle table\"]');return table?.querySelector('thead th:nth-child(3)')?.textContent==='Remaining demand'&&table.querySelector('tbody td:nth-child(3)')?.textContent==='12.125';");
+  assert.equal(await second.run("return !document.querySelector('.mrf-procurement table')"), true, 'Procurement actions do not repeat the materials table');
+  for (const page of [browser, second]) {
+    assert.equal(await page.run("const goods=document.querySelector('.mrf-detail-materials');return goods?.textContent.includes('Keep dry on site')&&goods.textContent.includes('Fixture installation')&&!goods.querySelector('tbody button');"), true, 'Goods shows purpose and remarks without a material dialog');
+  }
+  assert.equal(await browser.run("return !!document.querySelector('.mrf-procurement')"), false, 'Site Personnel do not see Procurement sourcing actions');
+  const sourcingLinks = [
+    [`/stock-transfers/source/${mrf}`, 'h1'],
+    [`/requests/${mrf}/quotes`, 'h1'],
+    [`/requests/${mrf}/purchasing#compare-and-award`, '#compare-and-award'],
+    [`/requests/${mrf}/purchasing#po-preparation`, '#po-preparation'],
+  ];
+  for (const [href, destination] of sourcingLinks) {
+    await second.click(`.mrf-procurement a[href="${href}"]`);
+    await second.wait(`return location.pathname+location.hash===${JSON.stringify(href)}&&!!document.querySelector(${JSON.stringify(destination)})`);
+    await second.navigate(`/requests/${mrf}`);
+    await second.wait("return !!document.querySelector('.mrf-supporting-gallery')");
+  }
   await fill(second, '.mrf-review-panel .field textarea', 'Correct the requirement');
   await click(second, 'Open correction');
   await browser.wait("return document.body.innerText.includes('Full correction')");
+  await second.wait("return document.querySelector('.mrf-procurement [role=status]')?.textContent.includes('paused until the correction')");
   assert.equal((await current(mrf)).procurementReady, false);
   await browser.navigate(`/requests/${mrf}/edit`);
   await fill(browser, 'input[name=sourceRef]', 'Corrected requirement');
