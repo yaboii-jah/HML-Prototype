@@ -10,7 +10,7 @@
 ## Current Goal
 
 - The tracker now owns the planned unit sequence. The completed Step 4 guide is retired. The [architecture](architecture.md#operational-migration-contracts) and [completion evidence](#completed) retain its durable requirements and outcomes.
-- Step 6 revisits the workspace process by process in the [Step 6 walkthrough guide](step-6-walkthrough.md). Manual walkthroughs passed through [Step 6.3](#step-63-manual-sign-off). Step 6.3 awaits merge. Step 6.4, sourcing stock from another project, is next.
+- Step 6 revisits the workspace process by process in the [Step 6 walkthrough guide](step-6-walkthrough.md). Manual walkthroughs passed through [Step 6.3](#step-63-manual-sign-off), which merged in [PR #67](https://github.com/yaboii-jah/HML-Prototype/pull/67). Step 6.4, sourcing stock from another project, is in progress.
 
 ## Step 6.1 manual sign-off
 
@@ -28,6 +28,8 @@
 - On 2026-12-02, the user signed off on the Procurement sourcing walkthrough. [PR #67](https://github.com/yaboii-jah/HML-Prototype/pull/67) puts the four sourcing actions near the top of the MRF detail, consolidates remaining demand into Material lifecycle, and shows purpose and remarks directly in Goods across roles. Production build, focused lint, and isolated Edge checks passed for Procurement, Project Manager, and Site Personnel in both themes from 320 to 1440 px. At `31a6fd0`, [Verify](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46896622497) and [signed-in database acceptance](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46896622475) passed, including navigation through all four actions. Vercel remains deferred.
 
 ## In Progress
+
+- Step 6.4 brings the prototype's material-first stock planner and review dialog to the live sourcing page. Each send targets one source project, and unsent selections for other projects stay in the current page. The production build and isolated desktop and phone Edge checks passed. Signed-in database verification and the manual walkthrough are pending.
 
 - On 2026-12-02, the authorized staging reset restored `TGC-MRF-0014` to Submitted at version 5 for the Step 6.2 PM walkthrough. Post-reset verification confirmed the original submission and PDF, the retained rejection, and the new review and audit entries.
 

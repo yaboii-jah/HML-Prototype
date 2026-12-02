@@ -9,6 +9,9 @@
 .stock-table-scroll{margin:16px 0}
 .stock-table-scroll:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 .stock-table-scroll .stock-sourcing-table{min-width:1440px;width:100%;table-layout:fixed}
+.live-stock-sourcing .stock-table-scroll .stock-sourcing-table{min-width:1120px}
+.live-stock-sourcing .stock-quantity-line input{width:100%;min-width:0}
+.live-stock-sourcing .stock-match-control select{width:100%}
 .stock-col-material{width:18%}
 .stock-col-requested{width:7%}
 .stock-col-sourced{width:9%}

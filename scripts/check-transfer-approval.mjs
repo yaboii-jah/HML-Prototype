@@ -30,27 +30,37 @@ export function transferBrowserTools(client) {
 
 export async function checkTransferApproval({ browser,second,client,sql,login,logout }) {
   const definition=await transferCheckSql({definitionsOnly:true});
-  const fixture=JSON.parse((await sql(definition+'select pg_temp.transfer_fixture(); commit;')).output.split('\n').find(line=>line.startsWith('{')));
+  const [fixture, other]= (await sql(definition+'select pg_temp.transfer_fixture(); select pg_temp.transfer_fixture(); commit;')).output
+    .split('\n').filter(line=>line.startsWith('{')).map(line=>JSON.parse(line));
   const { staff,click,field }=transferBrowserTools(client);
   const procurement=await staff('Procurement'), destination=await staff('Site Personnel',fixture.destination);
   const source=await staff('Site Personnel',fixture.source);
   await logout(browser); await login(browser,procurement);
   await browser.navigate(`/stock-transfers/source/${fixture.request}`);
-  await browser.wait("return document.body.textContent.includes('Source project stock')");
+  await browser.wait("return !!document.querySelector('.live-stock-sourcing tbody select')");
+  const stock = (id, row = 0) => browser.run(`const select=document.querySelectorAll('.live-stock-sourcing tbody select[aria-label^="Stock for"]')[${row}];select.value=${JSON.stringify(id)};select.dispatchEvent(new Event('change',{bubbles:true}));`);
+  const quantityAt = row => `.live-stock-sourcing tbody tr:nth-child(${row}) input[inputmode=decimal]`;
+  await field(browser,'Source project',other.source);
+  await stock(other.direct);
+  await browser.fill(quantityAt(1),'2');
   await field(browser,'Source project',fixture.source);
-  await click(browser,'Add material');
-  await field(browser,'Requested material',fixture.item);
-  await field(browser,'Available source stock',fixture.direct);
-  await field(browser,'Quantity','4');
-  await browser.run("document.querySelector('.stock-transfer-approval-form input[type=checkbox]').click()");
-  await click(browser,'Add material');
-  await field(browser,'Requested material',fixture.item,1);
-  await field(browser,'Available source stock',fixture.alternative,1);
-  await field(browser,'Quantity','5',1);
+  await stock(fixture.direct);
+  await browser.fill(quantityAt(1),'11');
+  await click(browser,'Review selections');
+  await browser.wait("return document.querySelector('.live-stock-sourcing [role=alert]')?.textContent.includes('exceed available stock')");
+  await browser.fill(quantityAt(1),'4');
+  await click(browser,'Add another selection');
+  await stock(fixture.alternative,1);
+  await browser.fill(quantityAt(2),'5');
   await field(browser,'Why this stock may meet the same specifications','Verified equivalent grade');
-  await click(browser,'Send stock requests');
+  await click(browser,'Review selections');
+  await browser.wait("return document.querySelector('dialog[open]')?.textContent.includes('Estimated remaining demand after this send')");
+  await browser.click('dialog[open] input[type=checkbox]');
+  await click(browser,'Send requests');
   await browser.wait("return document.body.textContent.includes('Awaiting destination review')&&document.body.textContent.includes('Awaiting source approval')");
   const rows=JSON.parse((await sql(`select jsonb_object_agg(status,id) from private.transfers where request_id='${fixture.request}';`)).output.trim());
+  await field(browser,'Source project',other.source);
+  await browser.wait("return document.querySelector('.live-stock-sourcing input[inputmode=decimal]')?.value==='2'");
 
   await logout(second); await login(second,destination); await second.navigate(`/stock-transfers/${rows.review_pending}`);
   await click(second,'Confirm suitability');
