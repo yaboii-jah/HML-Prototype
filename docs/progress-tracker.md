@@ -10,7 +10,7 @@
 ## Current Goal
 
 - The tracker now owns the planned unit sequence. The completed Step 4 guide is retired. The [architecture](architecture.md#operational-migration-contracts) and [completion evidence](#completed) retain its durable requirements and outcomes.
-- Step 6 revisits the workspace process by process in the [Step 6 walkthrough guide](step-6-walkthrough.md). The [Step 6.1](#step-61-manual-sign-off) and [Step 6.2](#step-62-manual-sign-off) manual walkthroughs passed. Step 6.2 merged in [PR #66](https://github.com/yaboii-jah/HML-Prototype/pull/66). The Step 6.3 Procurement sourcing walkthrough is next.
+- Step 6 revisits the workspace process by process in the [Step 6 walkthrough guide](step-6-walkthrough.md). Manual walkthroughs passed through [Step 6.3](#step-63-manual-sign-off). Step 6.3 awaits merge. Step 6.4, sourcing stock from another project, is next.
 
 ## Step 6.1 manual sign-off
 
@@ -23,9 +23,11 @@
 - At `ec5ae2b`, [all four Verify jobs](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46795277381) and [database verification and acceptance](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46795277495) passed after the reports browser fixture was updated to wait for hydration. PR #66 was marked ready for review.
 - The Step 6.2 follow-up applies the same MRF register layout across roles and keeps draft creation with Site Personnel. The production build, focused lint, and isolated Edge checks for Project Manager and Site Personnel passed in light and dark from 320 to 1440 px. At `5e63e0a`, [Verify](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46799565833) and [signed-in database acceptance](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46799565743) passed, including the Project Manager register and its role-specific actions.
 
-## In Progress
+## Step 6.3 manual sign-off
 
-- Step 6.3 puts the four sourcing actions near the top of the MRF detail for Procurement. The follow-up consolidates remaining demand into Material lifecycle and shows purpose and remarks directly in Goods across roles. Production build, focused lint, and isolated Edge checks for Procurement, Project Manager, and Site Personnel passed in both themes from 320 to 1440 px. At `9ca1777`, [Verify](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46872268272) and [signed-in database acceptance](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46872268365) passed, including navigation through all four actions. [Draft PR #67](https://github.com/yaboii-jah/HML-Prototype/pull/67) awaits the manual Procurement walkthrough.
+- On 2026-12-02, the user signed off on the Procurement sourcing walkthrough. [PR #67](https://github.com/yaboii-jah/HML-Prototype/pull/67) puts the four sourcing actions near the top of the MRF detail, consolidates remaining demand into Material lifecycle, and shows purpose and remarks directly in Goods across roles. Production build, focused lint, and isolated Edge checks passed for Procurement, Project Manager, and Site Personnel in both themes from 320 to 1440 px. At `31a6fd0`, [Verify](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46896622497) and [signed-in database acceptance](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46896622475) passed, including navigation through all four actions. Vercel remains deferred.
+
+## In Progress
 
 - On 2026-12-02, the authorized staging reset restored `TGC-MRF-0014` to Submitted at version 5 for the Step 6.2 PM walkthrough. Post-reset verification confirmed the original submission and PDF, the retained rejection, and the new review and audit entries.
 
