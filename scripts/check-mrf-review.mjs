@@ -48,7 +48,11 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   await click(second, 'Save and submit');
   await browser.wait("return document.querySelector('input[name=sourceRef]')?.closest('fieldset').disabled&&document.body.innerText.includes('This request is locked')");
   assert.equal(await browser.run("return document.querySelector('input[name=sourceRef]').value"), 'Preserved across submission');
-  await logout(second); await login(second, manager); await second.navigate(`/requests/${mrf}`);
+  await logout(second); await login(second, manager); await second.navigate('/requests');
+  await second.wait(`return !!document.querySelector('.mrf-register-page a[href="/requests/${mrf}"]')`);
+  assert.deepEqual(await second.run("return [...document.querySelectorAll('.mrf-register-page th')].map(cell=>cell.textContent)"), ['MRF / material', 'Project', 'Earliest needed', 'Status', 'Updated']);
+  assert.equal(await second.run(`return !!document.querySelector('.mrf-register-page a[href="/requests/${mrf}"]').closest('tr').querySelector('.badge')&&!document.querySelector('.mrf-register-page a[href="/requests/new"]')`), true);
+  await second.navigate(`/requests/${mrf}`);
   await second.wait("return !!document.querySelector('.mrf-supporting-gallery')");
   await fill(second, '.mrf-review-panel .field textarea', 'Clarify the request');
   await click(second, 'Return for changes');

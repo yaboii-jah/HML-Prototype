@@ -56,27 +56,33 @@ export function SharedRequests({ initial, mode, id, lifecycle = null, initialSte
 function RequestRegister({ data }: { data: RequestView }) {
   const [search, setSearch] = useState(""), [project, setProject] = useState(""), [needed, setNeeded] = useState(""), [sort, setSort] = useState("recent");
   const [status, setStatus] = useState("");
-  const earliest = (request: SavedMrf) => request.draft.items.map(item => item.neededDate).filter(Boolean).sort()[0] ?? "9999-12-31";
+  const earliest = (request: SavedMrf) => request.draft.items.map(item => item.neededDate).filter(Boolean).sort()[0];
   const rows = data.requests.filter(request => (!project || request.projectId === project) && (!status || request.status === status)
     && (!needed || request.draft.items.some(item => item.neededDate && item.neededDate <= needed))
     && `${request.ref} ${request.draft.items.map(item => item.name).join(" ")}`.toLowerCase().includes(search.toLowerCase()))
-    .sort((a, b) => (sort === "needed" ? earliest(a).localeCompare(earliest(b)) : b.updatedAt.localeCompare(a.updatedAt)) || a.id.localeCompare(b.id));
+    .sort((a, b) => {
+      if (sort !== "needed") return b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id);
+      const aDate = earliest(a) ?? "", bDate = earliest(b) ?? "";
+      return Number(!aDate) - Number(!bDate) || aDate.localeCompare(bDate) || a.id.localeCompare(b.id);
+    });
   const site = data.role === "Site Personnel";
-  return <div className={site ? "mrf-walkthrough mrf-register-page" : undefined}>
-    <PageHeader title="Material requests" description="Shared project material requests" actions={data.role === "Site Personnel" && <Link className="button primary" href="/requests/new">New MRF</Link>} />
-    <Register rows={rows} unit="requests" scrollLabel={site ? "Material requests table" : undefined} resetKey={`${search}|${project}|${needed}|${sort}|${status}`} empty="No saved drafts match this view. Assigned Site Personnel can create a new MRF."
+  return <div className="mrf-walkthrough mrf-register-page">
+    <PageHeader title="Material requests" description="Shared project material requests" actions={site && <Link className="button primary" href="/requests/new">New MRF</Link>} />
+    <Register rows={rows} unit="requests" scrollLabel="Material requests table" resetKey={`${search}|${project}|${needed}|${sort}|${status}`} empty="No material requests match this view."
       filters={<><Field label="Search"><input type="search" value={search} placeholder="MRF number or material" onChange={event => setSearch(event.target.value)} /></Field>
         <Field label="Project"><select value={project} onChange={event => setProject(event.target.value)}><option value="">All permitted projects</option>{data.projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></Field>
         <Field label="Status"><select aria-label="Status" value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option>{mrfStatuses.map(value => <option key={value} value={value}>{value.charAt(0).toUpperCase() + value.slice(1)}</option>)}</select></Field>
         <Field label="Needed by"><input type="date" value={needed} onChange={event => setNeeded(event.target.value)} /></Field>
         <Field label="Sort"><select value={sort} onChange={event => setSort(event.target.value)}><option value="recent">Recently updated</option><option value="needed">Earliest needed</option></select></Field></>}
-      headers={<><th scope="col">{site ? "MRF / material" : "MRF"}</th><th scope="col">Project</th><th scope="col">{site ? "Earliest needed" : "Materials"}</th><th scope="col">Status</th><th scope="col">Updated</th></>}
+      headers={<><th scope="col">MRF / material</th><th scope="col">Project</th><th scope="col">Earliest needed</th><th scope="col">Status</th><th scope="col">Updated</th></>}
       renderRow={request => {
-        const materials = request.draft.items.map(item => shown(item.name));
-        return <tr key={request.id}><td><Link className={site ? "table-primary" : undefined} href={`/requests/${request.id}`}>{request.ref}</Link>
-          {site && <small>{materials.length ? materials.slice(0, 2).join(", ") : "No materials yet"}</small>}</td>
-          <td>{data.projects.find(project => project.id === request.projectId)?.name}</td><td>{site ? shown(earliest(request)) : materials.join(", ") || "No materials yet"}</td>
-          <td>{site ? <Badge value={request.status}>{mrfStatusLabel(request)}</Badge> : mrfStatusLabel(request)}</td>
+        const materials = request.draft.items.slice(0, 2).map(item => shown(item.name));
+        const neededDate = earliest(request);
+        return <tr key={request.id}><td><Link className="table-primary" href={`/requests/${request.id}`}>{request.ref}</Link>
+          <small>{materials.length ? materials.join(", ") : "No materials yet"}</small></td>
+          <td>{data.projects.find(project => project.id === request.projectId)?.name}</td>
+          <td>{neededDate ? <time dateTime={neededDate}>{dateText(neededDate)}</time> : "—"}</td>
+          <td><Badge value={request.status}>{mrfStatusLabel(request)}</Badge></td>
           <td><time dateTime={request.updatedAt}>{new Date(request.updatedAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</time></td></tr>;
       }} />
   </div>;
