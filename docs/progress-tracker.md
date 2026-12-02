@@ -1,6 +1,6 @@
 # Progress Tracker
 
-**Last reviewed on 2026-12-01.** Start with the current-state sections and consult completed evidence as needed. See the [overview](project-overview.md), [architecture](architecture.md), [checklist](checklist.md) and [workflow rules](ai-workflow-rules.md).
+**Last reviewed on 2026-12-02.** Start with the current-state sections and consult completed evidence as needed. See the [overview](project-overview.md), [architecture](architecture.md), [checklist](checklist.md) and [workflow rules](ai-workflow-rules.md).
 
 ## Current Phase
 
@@ -10,14 +10,22 @@
 ## Current Goal
 
 - The tracker now owns the planned unit sequence. The completed Step 4 guide is retired. The [architecture](architecture.md#operational-migration-contracts) and [completion evidence](#completed) retain its durable requirements and outcomes.
-- Step 6 revisits the workspace process by process in the [Step 6 walkthrough guide](step-6-walkthrough.md). The [Step 6.1 manual walkthrough](#step-61-manual-sign-off) passed. Step 6.2 review and correction remains open.
+- Step 6 revisits the workspace process by process in the [Step 6 walkthrough guide](step-6-walkthrough.md). The [Step 6.1](#step-61-manual-sign-off) and [Step 6.2](#step-62-manual-sign-off) manual walkthroughs passed. Step 6.2 PR checks and merge are pending.
 
 ## Step 6.1 manual sign-off
 
 - On 2026-12-01, the user confirmed the signed-in Site Personnel walkthrough passed on desktop and phone. It covered saving a draft, previewing the supporting PDF, adding a blank and a copied material, and completing upload, verification, and submission. The wizard redesign and final alignment fix passed focused lint, the production build, and isolated desktop and phone Edge checks.
 - On 2026-12-01, [PR #65](https://github.com/yaboii-jah/HML-Prototype/pull/65) updated the signed-in MRF fixtures, patched `cross-spawn`, and seeded a site address for disposable onward delivery scheduling. At `193194d`, [all four Verify jobs](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46678670867) and [disposable database verification and acceptance](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46678670979/attempts/2) passed. Vercel investigation is deferred.
 
+## Step 6.2 manual sign-off
+
+- On 2026-12-02, the user signed off on the Step 6.2 review and correction walkthrough. The production build, isolated Edge gallery checks in both themes from 320 to 1440 px, and [signed-in database verification and acceptance](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46764241798/attempts/2) passed at `bf1711f` in [PR #66](https://github.com/yaboii-jah/HML-Prototype/pull/66). The closeout updates `ws` to 8.23.0 to address the Verify audit failure. Vercel remains deferred.
+
 ## In Progress
+
+- On 2026-12-02, the authorized staging reset restored `TGC-MRF-0014` to Submitted at version 5 for the Step 6.2 PM walkthrough. Post-reset verification confirmed the original submission and PDF, the retained rejection, and the new review and audit entries.
+
+- On 2026-12-02, hosted staging applied only `20261201080000_mrf_form_preview.sql` from `eade490`. The post-apply dry run found no pending migrations, and `db:staging:check` passed preview authorization and retained-state parity.
 
 - The Goods material dialog now uses the Request details field layout, with quantity and unit together, a formatted date, and full-width remarks when present. Focused lint, production build, and isolated Edge checks passed in both themes.
 
