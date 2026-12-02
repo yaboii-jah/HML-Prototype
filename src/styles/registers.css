@@ -1,3 +1,4 @@
+@reference "tailwindcss";
 /* Hallmark · studied list workspace · HML tokens · compact register hierarchy */
 .app-frame{grid-template-columns:220px minmax(0,1fr)}
 .side-nav{height:100dvh;padding:12px 10px;overflow-y:clip;box-shadow:none}
@@ -10,44 +11,184 @@
 .nav-more-dialog::backdrop,.record-dialog::backdrop{background:var(--overlay)}
 .masthead{height:60px;padding-inline:24px}.workspace-content{padding:24px 24px 16px;max-width:none}
 .workspace-content>.page-header{margin-bottom:16px}.workspace-content>.page-header h1{font-size:24px;letter-spacing:-.025em}.workspace-content>.page-header .eyebrow{display:none}.workspace-content>.page-header p{font-size:13px;max-width:75ch;margin-bottom:0}
-.register{height:var(--register-height,600px);min-height:480px;min-width:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;background:var(--surface);overflow:clip;margin-bottom:16px}
-.register-toolbar.toolbar{flex:none;margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;padding:12px;display:flex;flex-wrap:wrap;gap:8px}
-.register-toolbar>*{min-width:0}.register-toolbar input[type=search],.register-toolbar>input:first-child{flex:1;min-width:180px;max-width:420px}
-.register-scroll.table-frame{flex:1;min-height:0;margin:0;border:0;border-radius:0;box-shadow:none;overflow:auto;overscroll-behavior:contain}
-.register-scroll table{width:100%;min-width:760px}.register-scroll thead th{position:sticky;top:0;z-index:5;padding:10px 12px;font-size:12px;white-space:nowrap;background:var(--paper)}
-.register-scroll td{padding:9px 12px;font-size:13px;vertical-align:middle;max-width:280px;overflow-wrap:anywhere}.register-scroll td small{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:32ch}.register-scroll .table-primary{display:block;max-width:32ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.register-scroll .badge{padding:3px 7px;border-radius:4px;font-size:11px}.register-scroll .button{min-height:36px;padding:6px 10px}
-.register-actions{position:sticky;right:0;background:var(--surface);z-index:6;white-space:nowrap}.register-group-cell{background:var(--paper);padding:12px!important}.register-group-cell>div{display:flex;justify-content:space-between;gap:16px;align-items:center}.register-group-cell small{display:block}
-.register-footer{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-top:1px solid var(--line);font-size:12px;background:var(--surface)}
-.register-footer label,.register-page-controls{display:flex;align-items:center;gap:8px}.register-footer select{min-height:36px;padding:4px 26px 4px 8px}.register-page-controls .button{min-height:36px;padding:5px 10px}
-.view-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);padding:0 0 8px;margin-bottom:12px;flex:none}.view-tabs button{min-height:40px;padding:7px 12px;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--muted);white-space:nowrap}.view-tabs button[aria-selected=true]{border-color:var(--line);background:var(--nav-2);color:var(--brand);font-weight:700}
-.record-dialog{--record-dialog-viewport-space:clamp(64px,12vw,128px);margin:auto;width:min(1100px,calc(100vw - var(--record-dialog-viewport-space)));max-width:calc(100vw - var(--record-dialog-viewport-space));height:fit-content;max-height:min(850px,calc(100dvh - 32px));padding:24px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);overflow:clip}
-.record-dialog[open]{display:flex;flex-direction:column;gap:16px}.record-dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;flex:none}.record-dialog-heading h2{font-size:20px;margin:0;overflow-wrap:anywhere}.record-dialog .view-tabs{margin:0}.record-dialog-body{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:6px}
-.record-dialog .monitoring-related{padding:0}.record-dialog .table-frame{box-shadow:none}.record-dialog .register{max-height:520px}
+.register {
+  height:var(--register-height,600px);
+  @apply min-h-[480px] min-w-0 flex flex-col border border-(--line);
+  @apply rounded-lg bg-(--surface) overflow-clip mb-4;
+}
+.register-toolbar.toolbar {
+  @apply flex-none m-0;
+  border:0;
+  @apply border-b border-b-(--line);
+  @apply rounded-none shadow-none p-3 flex flex-wrap gap-2;
+}
+.register-toolbar>* {
+  @apply min-w-0;
+}
+.register-toolbar input[type=search],.register-toolbar>input:first-child {
+  @apply flex-1 min-w-[180px] max-w-[420px];
+}
+.register-scroll.table-frame {
+  @apply flex-1 min-h-0 m-0;
+  border:0;
+  @apply rounded-none shadow-none overflow-auto overscroll-contain;
+}
+.register-scroll table {
+  @apply w-full min-w-[760px];
+}
+.register-scroll thead th {
+  @apply sticky top-0 z-5 px-3 py-2.5 text-[12px] whitespace-nowrap bg-(--paper);
+}
+.register-scroll td {
+  @apply px-3 py-2.25 text-[13px] align-middle max-w-[280px] wrap-anywhere;
+}
+.register-scroll td small {
+  @apply text-[11px] whitespace-nowrap overflow-hidden text-ellipsis max-w-[32ch];
+}
+.register-scroll .table-primary {
+  @apply block max-w-[32ch] overflow-hidden text-ellipsis whitespace-nowrap;
+}
+.register-scroll .badge {
+  @apply px-1.75 py-0.75 rounded-sm text-[11px];
+}
+.register-scroll .button {
+  @apply min-h-9 px-2.5 py-1.5;
+}
+.register-actions {
+  @apply sticky right-0 bg-(--surface) z-6 whitespace-nowrap;
+}
+.register-group-cell {
+  @apply bg-(--paper);
+  padding:12px!important
+}
+.register-group-cell>div {
+  @apply flex justify-between gap-4 items-center;
+}
+.register-group-cell small {
+  @apply block;
+}
+.register-footer {
+  @apply flex-none flex flex-wrap items-center justify-between gap-3 px-3 py-2.5;
+  @apply border-t border-t-(--line);
+  @apply text-[12px] bg-(--surface);
+}
+.register-footer label,.register-page-controls {
+  @apply flex items-center gap-2;
+}
+.register-footer select {
+  @apply min-h-9;
+  padding:4px 26px 4px 8px
+}
+.register-page-controls .button {
+  @apply min-h-9 px-2.5 py-1.25;
+}
+.view-tabs {
+  @apply flex gap-1;
+  @apply border-b border-b-(--line);
+  padding:0 0 8px;
+  @apply mb-3 flex-none;
+}
+.view-tabs button {
+  @apply min-h-10 px-3 py-1.75;
+  border:1px solid transparent;
+  @apply rounded-[5px] bg-transparent text-(--muted) whitespace-nowrap;
+}
+.view-tabs button[aria-selected=true] {
+  @apply border-(--line);
+  background:var(--nav-2);
+  @apply text-(--brand) font-bold;
+}
+.record-dialog {
+  --record-dialog-viewport-space:clamp(64px,12vw,128px);
+  margin:auto;
+  width:min(1100px,calc(100vw - var(--record-dialog-viewport-space)));
+  max-width:calc(100vw - var(--record-dialog-viewport-space));
+  @apply h-fit;
+  max-height:min(850px,calc(100dvh - 32px));
+  @apply p-6 border border-(--line);
+  @apply rounded-[10px] bg-(--surface) text-(--ink) overflow-clip;
+}
+.record-dialog[open] {
+  @apply flex flex-col gap-4;
+}
+.record-dialog-heading {
+  @apply flex items-center justify-between gap-4 flex-none;
+}
+.record-dialog-heading h2 {
+  @apply text-[20px] m-0 wrap-anywhere;
+}
+.record-dialog .view-tabs {
+  @apply m-0;
+}
+.record-dialog-body {
+  flex:0 1 auto;
+  @apply min-h-0 overflow-auto overscroll-contain p-1.5;
+}
+.record-dialog .monitoring-related{padding:0}
+.record-dialog .table-frame {
+  @apply shadow-none;
+}
+.record-dialog .register {
+  @apply max-h-[520px];
+}
 .admin-projects .panel-heading{margin-bottom:12px}.admin-projects .toolbar{margin:0}.admin-activity.panel{border:0;padding:0;box-shadow:none;background:transparent}.admin-activity-filters{width:100%}.admin-project-settings .form-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-.register .empty{padding:24px}.register-footer .button:focus-visible,.view-tabs button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
-.register.is-embedded{min-height:160px}.workspace-content .table-frame{border-radius:8px;box-shadow:none}.workspace-content .table-frame td{font-size:13px}.workspace-content .table-frame th{font-size:12px}
+.register .empty {
+  @apply p-6;
+}.register-footer .button:focus-visible,.view-tabs button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.register.is-embedded {
+  @apply min-h-[160px];
+}.workspace-content .table-frame{border-radius:8px;box-shadow:none}.workspace-content .table-frame td{font-size:13px}.workspace-content .table-frame th{font-size:12px}
 .record-dialog:has(.admin-project-settings){width:min(900px,calc(100vw - var(--record-dialog-viewport-space)))}
 .record-dialog-body .admin-project-settings .admin-project-details,.record-dialog-body .admin-drive-settings{padding:0;border:0}
 .record-dialog .admin-project-details .panel-heading{align-items:center;margin-bottom:12px}
 .record-dialog .admin-project-details .panel-heading h3{margin:0}
 .record-dialog .admin-drive-settings h3{margin:0 0 16px}
-.record-dialog .drive-folder-form{margin:0;gap:12px}
-.record-dialog .drive-folder-form .field{min-width:0}
+.record-dialog .drive-folder-form {
+  @apply m-0 gap-3;
+}
+.record-dialog .drive-folder-form .field {
+  @apply min-w-0;
+}
 .record-dialog .drive-folder-form .admin-feedback{margin:0}
 .record-dialog .scope-budgets>.subheading{margin:0 0 12px}
 .row-action-menu{position:fixed;inset:auto;margin:0;width:240px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
 .row-action-menu .quote-source-actions{display:grid;gap:8px}.row-action-menu :is(button,a){min-height:40px;justify-content:flex-start;white-space:nowrap}
-.register-scroll .monitoring-progress small{max-width:24ch}.register-scroll .monitoring-progress strong{font-size:12px}
+.register-scroll .monitoring-progress small{max-width:24ch}
+.register-scroll .monitoring-progress strong {
+  @apply text-[12px];
+}
 @media(max-width:800px),(pointer:coarse){.compact-navigation{--nav-link-height:44px}.compact-navigation .side-link{font-size:13px}.register .button,.register-footer select,.register-footer .button,.view-tabs button,.audit-history .button,.audit-history select{min-height:44px}}
-@media(max-width:800px){.register:not(.is-embedded){min-height:420px}.app-frame{display:block}.side-nav{overflow-y:auto}.workspace-content{padding:16px}.masthead{padding-inline:16px}.register-toolbar.toolbar{display:flex}.register-toolbar>*{width:auto!important}.register-toolbar input[type=search],.register-toolbar>input:first-child{max-width:none;flex-basis:100%}.record-dialog{padding:16px}.record-dialog[open]{gap:12px}.admin-project-settings .form-grid{grid-template-columns:1fr}.register-footer{gap:8px}.register-page-controls{margin-left:auto}}
+@media(max-width:800px){
+.register:not(.is-embedded) {
+  @apply min-h-[420px];
+  }.app-frame{display:block}.side-nav{overflow-y:auto}.workspace-content{padding:16px}.masthead{padding-inline:16px}
+.register-toolbar.toolbar {
+  @apply flex;
+  }.register-toolbar>*{width:auto!important}.register-toolbar input[type=search],.register-toolbar>input:first-child{max-width:none;flex-basis:100%}
+.record-dialog {
+  @apply p-4;
+  }
+.record-dialog[open] {
+  @apply gap-3;
+  }.admin-project-settings .form-grid{grid-template-columns:1fr}
+.register-footer {
+  @apply gap-2;
+  }.register-page-controls{margin-left:auto}}
 @media(max-height:400px) and (min-width:801px){.side-brand{height:32px}.side-product{padding-bottom:4px;margin-bottom:4px}.brand-logo img{width:128px}.side-nav{padding-block:6px}}
-@media print{.register{height:auto;overflow:visible}.register-scroll.table-frame{overflow:visible}.register-scroll th{position:static}.register-footer,.record-dialog,.nav-more-dialog{display:none!important}}
+@media print{.register{height:auto;overflow:visible}.register-scroll.table-frame{overflow:visible}
+.register-scroll th {
+  @apply static;
+  }.register-footer,.record-dialog,.nav-more-dialog{display:none!important}}
 
-.register-scroll tbody th{position:static;padding:9px 12px;font-size:13px;max-width:280px;overflow-wrap:anywhere}
+.register-scroll tbody th {
+  @apply static px-3 py-2.25 text-[13px] max-w-[280px] wrap-anywhere;
+}
 .quote-source-list.register{height:auto;min-height:0}
 .quote-source-list>.register-scroll{flex:none;overflow:visible}
-.register-scroll .quotation-summary-table{min-width:0;table-layout:fixed;--quotation-selected-surface:color-mix(in srgb,var(--brand) 8%,var(--surface))}
+.register-scroll .quotation-summary-table {
+  @apply min-w-0 table-fixed;
+  --quotation-selected-surface:color-mix(in srgb,var(--brand) 8%,var(--surface))
+}
 .quotation-summary-table thead th{white-space:normal}
 .quotation-summary-table thead th:nth-child(1){width:32%}
 .quotation-summary-table thead th:nth-child(2){width:10%}
@@ -76,13 +217,19 @@ html[data-theme="dark"] .quotation-summary-table{--quotation-selected-surface:co
   .quotation-summary-table .quote-source>td:nth-child(4)::before{content:"Drive archive"}
   .quotation-summary-table .quote-source>td:nth-child(n+2):nth-child(-n+4)::before{display:block;margin-bottom:4px;font-size:11px;color:var(--muted)}
 }
-.register-scroll .numeric{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.register-scroll .numeric {
+  @apply text-right whitespace-nowrap tabular-nums;
+}
 .admin-projects .table-primary,.suppliers-register .table-primary{max-width:32ch}
 .admin-projects .register-scroll tbody tr:hover>.register-actions{background:inherit}
 
-.register:last-child{margin-bottom:0}
+.register:last-child {
+  @apply mb-0;
+}
 
-.register-scroll .table-text{display:block;max-width:32ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.register-scroll .table-text {
+  @apply block max-w-[32ch] whitespace-nowrap overflow-hidden text-ellipsis;
+}
 
 .admin-drive-settings .drive-folder-form[hidden]{display:none}
 

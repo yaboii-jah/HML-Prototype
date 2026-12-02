@@ -27,6 +27,10 @@
 
 - On 2026-12-02, the user signed off on the Procurement sourcing walkthrough. [PR #67](https://github.com/yaboii-jah/HML-Prototype/pull/67) puts the four sourcing actions near the top of the MRF detail, consolidates remaining demand into Material lifecycle, and shows purpose and remarks directly in Goods across roles. Production build, focused lint, and isolated Edge checks passed for Procurement, Project Manager, and Site Personnel in both themes from 320 to 1440 px. At `31a6fd0`, [Verify](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46896622497) and [signed-in database acceptance](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46896622475) passed, including navigation through all four actions. Vercel remains deferred.
 
+## Steps 6.1–6.3 Tailwind conversion
+
+- On 2026-12-03, converted the MRF wizard, request register, review and document layouts, Procurement actions, and Material lifecycle to Tailwind v4 with shared tokens. The shared register, dialog, and tabs use the same styles across routes. Runtime register sizing and PDF geometry retain scoped CSS. Tailwind compilation and isolated Edge checks passed at 375 and 1440 px in both themes, with matching measured MRF geometry and colors and passing stock transfer regressions. Earlier workflow sign-offs stand. The full suite and repeat signed-in walkthrough were deferred.
+
 ## In Progress
 
 - Step 6.4 brings the prototype's material-first stock planner and review dialog to the live sourcing page. Each send targets one source project, and unsent selections for other projects stay in the current page. The production build and isolated desktop and phone Edge checks passed. Signed-in database verification and the manual walkthrough are pending.

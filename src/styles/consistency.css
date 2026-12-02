@@ -1,3 +1,5 @@
+@reference "tailwindcss";
+
 /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4
  * Existing HML workspace · modern-minimal · accessibility and layout corrections */
 
@@ -53,7 +55,9 @@ h1,h2,h3{min-width:0;overflow-wrap:anywhere;font-style:normal}
 .button.danger{color:var(--on-danger)}
 .button.secondary:hover{background:var(--control-hover)}
 .notification-trigger i{color:var(--on-brand)}
-.request-steps button[aria-current="step"] .request-step-number{color:var(--on-brand)}
+.request-steps button[aria-current="step"] .request-step-number {
+  @apply text-(--on-brand);
+}
 .reference-upload-icon path:last-child{stroke:var(--on-brand)}
 .toast{background:var(--brand);color:var(--on-brand)}
 .side-link{color:var(--muted)}

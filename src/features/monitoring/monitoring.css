@@ -1,3 +1,4 @@
+@reference "tailwindcss";
 .monitoring-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
 .monitoring-page > * { min-width: 0; }
 .monitoring-page h2 { margin: 0 0 10px; }
@@ -6,30 +7,84 @@
 .monitoring-filters .field { flex: 1 1 155px; min-width: min(155px, 100%); max-width: 280px; margin: 0; }
 .monitoring-filter-form { margin-bottom: 8px; }
 .monitoring-queues { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; scroll-margin-top: 5rem; }
-.monitoring-queues section, .monitoring-lifecycle { min-width: 0; }
-.monitoring-count { font-size: .78em; opacity: .72; margin-inline-start: .35em; font-variant-numeric: tabular-nums; }
-.monitoring-page tbody th, .monitoring-lifecycle tbody th { font-weight: 600; text-align: start; white-space: normal; }
-.monitoring-page tbody th small, .monitoring-lifecycle tbody th small { display: block; font-weight: 400; margin-block: 3px; }
-.monitoring-quantity-table td:not(.monitoring-project) { white-space: nowrap; text-align: end; font-variant-numeric: tabular-nums; }
-.monitoring-quantity-table td.monitoring-project { white-space: normal; }
-.monitoring-quantity-table th { min-width: 105px; }
-.monitoring-quantity-table th:first-child { min-width: 145px; }
-.monitoring-linked-records { border-block-start: 1px solid var(--line); margin-block-start: 16px; padding-block-start: 16px; min-width: 0; }
-.monitoring-linked-records > .view-tabs { flex-wrap: wrap; margin-block-end: 0; }
-.monitoring-linked-records > h3 { margin: 0; }
-.monitoring-records { list-style: none; padding: 0; margin: 0; }
-.monitoring-records li { display: grid; gap: 4px; padding: 10px 0; overflow-wrap: anywhere; }
-.monitoring-records li + li { border-block-start: 1px solid var(--line); }
-.monitoring-record-heading { display: grid; grid-template-columns: minmax(8rem, 24%) minmax(0, 1fr); gap: 4px 16px; align-items: baseline; }
-.monitoring-record-heading .text-link { justify-self: start; white-space: normal; }
-.monitoring-record-heading span, .monitoring-records small, .monitoring-record-pagination > span { color: var(--muted); }
-.monitoring-record-pagination { border-block-start: 1px solid var(--line); padding-block-start: 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-@media (max-width: 560px) {
-  .monitoring-linked-records > .view-tabs { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 4px; }
-  .monitoring-linked-records > .view-tabs button { padding-inline: 6px; white-space: normal; }
-  .monitoring-record-heading { grid-template-columns: minmax(0, 1fr); }
+.monitoring-queues section, .monitoring-lifecycle {
+  @apply min-w-0;
 }
-.monitoring-dependencies { margin: 16px 0; padding-inline-start: 20px; }
+.monitoring-count {
+  font-size: .78em;
+  opacity: .72;
+  margin-inline-start: .35em;
+  @apply tabular-nums;
+}
+.monitoring-page tbody th, .monitoring-lifecycle tbody th {
+  @apply font-semibold text-start whitespace-normal;
+}
+.monitoring-page tbody th small, .monitoring-lifecycle tbody th small {
+  @apply block font-normal my-0.75;
+}
+.monitoring-quantity-table td:not(.monitoring-project) {
+  @apply whitespace-nowrap text-end tabular-nums;
+}
+.monitoring-quantity-table td.monitoring-project {
+  @apply whitespace-normal;
+}
+.monitoring-quantity-table th {
+  @apply min-w-[105px];
+}
+.monitoring-quantity-table th:first-child {
+  @apply min-w-[145px];
+}
+.monitoring-linked-records {
+  @apply [border-block-start:1px_solid_var(--line)];
+  @apply mt-4 pt-4 min-w-0;
+}
+.monitoring-linked-records > .view-tabs {
+  @apply flex-wrap mb-0;
+}
+.monitoring-linked-records > h3 {
+  @apply m-0;
+}
+.monitoring-records {
+  @apply list-none p-0 m-0;
+}
+.monitoring-records li {
+  @apply grid gap-1 px-0 py-2.5 wrap-anywhere;
+}
+.monitoring-records li + li {
+  @apply [border-block-start:1px_solid_var(--line)];
+}
+.monitoring-record-heading {
+  @apply grid;
+  grid-template-columns: minmax(8rem, 24%) minmax(0, 1fr);
+  @apply gap-y-1 gap-x-4 items-baseline;
+}
+.monitoring-record-heading .text-link {
+  @apply justify-self-start whitespace-normal;
+}
+.monitoring-record-heading span, .monitoring-records small, .monitoring-record-pagination > span {
+  @apply text-(--muted);
+}
+.monitoring-record-pagination {
+  @apply [border-block-start:1px_solid_var(--line)];
+  @apply pt-2.5 flex flex-wrap items-center justify-between gap-2;
+}
+@media (max-width: 560px) {
+  .monitoring-linked-records > .view-tabs {
+  @apply grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  @apply gap-1;
+  }
+  .monitoring-linked-records > .view-tabs button {
+  @apply px-1.5 whitespace-normal;
+  }
+  .monitoring-record-heading {
+  @apply grid-cols-1;
+  }
+}
+.monitoring-dependencies {
+  margin: 16px 0;
+  @apply ps-5;
+}
 .monitoring-tabs { flex-wrap: wrap; }
 .monitoring-page .view-tabs { flex-wrap: wrap; }
 .progress-register table { min-width: 650px; table-layout: fixed; }

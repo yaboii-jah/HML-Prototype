@@ -4,7 +4,7 @@
 
 .mrf-walkthrough {
   @apply min-w-0 w-full;
-  overflow-wrap: anywhere;
+  @apply wrap-anywhere;
 }
 
 .mrf-wizard-page {
@@ -81,7 +81,7 @@
 }
 
 .mrf-document-slide-caption span {
-  color: var(--muted);
+  @apply text-(--muted);
 }
 
 .mrf-document-gallery-actions .button {
@@ -94,13 +94,13 @@
 
 .mrf-document-gallery-empty {
   @apply grid min-h-28 place-items-center rounded-xl border p-4 text-center text-sm;
-  border-color: var(--line);
+  @apply border-(--line);
 }
 
 .mrf-supporting-frame {
   @apply h-auto min-h-60 max-h-[32rem] overflow-hidden rounded-xl border;
   aspect-ratio: 9 / 8;
-  border-color: var(--line);
+  @apply border-(--line);
 }
 
 .mrf-supporting-page {
@@ -125,11 +125,11 @@
 }
 
 .mrf-supporting-frame .mrf-supporting-open-mobile {
-  display: none;
+  @apply hidden;
 }
 
 .mrf-linked-orders {
-  border-block-start: 1px solid var(--line);
+  @apply [border-block-start:1px_solid_var(--line)];
 }
 
 .mrf-linked-orders > .data-link:first-child {
@@ -138,7 +138,7 @@
 
 @media (max-width: 800px) {
   .mrf-supporting-frame .mrf-supporting-open-desktop {
-    display: none;
+  @apply hidden;
   }
   .mrf-supporting-frame .mrf-supporting-open-mobile {
     @apply inline-flex min-h-11 gap-1;
@@ -163,13 +163,13 @@
 
 .mrf-recorded-responsibility {
   @apply mt-4 border-t text-sm;
-  border-color: var(--line);
-  color: var(--muted);
+  @apply border-(--line);
+  @apply text-(--muted);
 }
 
 .mrf-recorded-responsibility summary {
   @apply py-3 font-semibold;
-  color: var(--ink);
+  @apply text-(--ink);
 }
 
 .mrf-recorded-responsibility > p {
@@ -177,7 +177,7 @@
 }
 
 .mrf-recorded-responsibility .mrf-review-event strong {
-  color: var(--ink);
+  @apply text-(--ink);
 }
 
 .mrf-long-review-history summary .muted {
@@ -194,12 +194,14 @@
 
 .mrf-detail-materials thead th:nth-child(1) { width: 3rem; }
 .mrf-detail-materials thead th:nth-child(2) { width: 39%; }
-.mrf-detail-materials thead th:nth-child(3) { width: 16%; }
+.mrf-detail-materials thead th:nth-child(3) {
+  @apply w-[16%];
+}
 .mrf-detail-materials thead th:nth-child(4) { width: 19%; }
 
 .mrf-detail-materials :is(tbody th, td) {
   @apply align-top;
-  overflow-wrap: anywhere;
+  @apply wrap-anywhere;
 }
 
 .mrf-detail-materials tbody th {
@@ -208,7 +210,7 @@
 
 .mrf-detail-materials tbody th small {
   @apply mt-1 block max-w-none overflow-visible whitespace-pre-wrap font-normal;
-  color: var(--muted);
+  @apply text-(--muted);
 }
 
 .mrf-walkthrough .page-header, .mrf-walkthrough .panel-heading {
@@ -221,12 +223,12 @@
 
 .mrf-walkthrough .request-steps button {
   @apply min-w-0 justify-start whitespace-normal text-start;
-  border-color: var(--line);
-  background: var(--surface);
+  @apply border-(--line);
+  @apply bg-(--surface);
 }
 
 .mrf-walkthrough .request-steps button[aria-current="step"] {
-  border-color: var(--brand);
+  @apply border-(--brand);
   background: color-mix(in srgb, var(--brand) 6%, var(--surface));
 }
 
@@ -257,8 +259,7 @@
 
 .mrf-walkthrough .mrf-aligned-note {
   @apply min-w-0 text-sm;
-  color: var(--muted);
-  overflow-wrap: anywhere;
+  @apply text-(--muted) wrap-anywhere;
 }
 
 .mrf-walkthrough .mrf-extraction {
@@ -313,12 +314,12 @@
 .mrf-uploader-header p,
 .mrf-file-note {
   @apply m-0 mt-1 text-sm;
-  color: var(--muted);
+  @apply text-(--muted);
 }
 
 .mrf-dropzone {
   @apply grid min-h-36 content-center gap-2 rounded-xl border border-dashed p-4 text-center;
-  border-color: var(--brand);
+  @apply border-(--brand);
   background: var(--mrf-file-fill);
 }
 
@@ -329,7 +330,7 @@
 }
 
 .mrf-dropzone[data-disabled="true"] {
-  border-color: var(--line);
+  @apply border-(--line);
 }
 
 .mrf-dropzone label {
@@ -341,20 +342,22 @@
 }
 
 .mrf-dropzone input { @apply sr-only; }
-.mrf-dropzone strong { color: var(--brand); }
+.mrf-dropzone strong {
+  @apply text-(--brand);
+}
 .mrf-dropzone strong:hover { text-decoration: underline; }
 .mrf-dropzone label:active .mrf-pdf-icon { transform: translateY(1px); }
 
 .mrf-dropzone p {
   @apply m-0 text-sm;
-  color: var(--muted);
+  @apply text-(--muted);
 }
 
 .mrf-pdf-icon {
   @apply grid size-10 shrink-0 place-items-center rounded-full border;
-  color: var(--brand);
+  @apply text-(--brand);
   border-color: var(--mrf-file-outline);
-  background: var(--surface);
+  @apply bg-(--surface);
 }
 
 .mrf-pdf-icon svg { @apply size-5; }
@@ -367,22 +370,22 @@
 }
 
 .mrf-file-row[data-previous="true"] {
-  border-color: var(--line);
-  background: var(--surface);
+  @apply border-(--line);
+  @apply bg-(--surface);
 }
 
 .mrf-file-row[data-failed="true"] {
-  border-color: var(--bad);
+  @apply border-(--bad);
 }
 
 .mrf-file-meta > strong {
   @apply block;
-  overflow-wrap: anywhere;
+  @apply wrap-anywhere;
 }
 
 .mrf-file-meta > div {
   @apply mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm;
-  color: var(--muted);
+  @apply text-(--muted);
 }
 
 .mrf-file-actions {
@@ -403,13 +406,18 @@
 .mrf-file-feedback progress {
   @apply block h-2 w-full overflow-hidden rounded-full;
   appearance: none;
-  background: var(--line);
-  accent-color: var(--brand);
+  @apply bg-(--line) accent-(--brand);
 }
 
-.mrf-file-feedback progress::-webkit-progress-bar { background: var(--line); }
-.mrf-file-feedback progress::-webkit-progress-value { background: var(--brand); }
-.mrf-file-feedback progress::-moz-progress-bar { background: var(--brand); }
+.mrf-file-feedback progress::-webkit-progress-bar {
+  @apply bg-(--line);
+}
+.mrf-file-feedback progress::-webkit-progress-value {
+  @apply bg-(--brand);
+}
+.mrf-file-feedback progress::-moz-progress-bar {
+  @apply bg-(--brand);
+}
 
 .mrf-uploader .document-current {
   @apply p-0;
@@ -418,20 +426,20 @@
 .mrf-uploader .mrf-extraction,
 .mrf-document-issues {
   @apply border-t pt-3;
-  border-color: var(--line);
+  @apply border-(--line);
 }
 
 .mrf-walkthrough summary:has(> .mrf-disclosure-chevron) {
   @apply flex cursor-pointer flex-wrap items-center gap-2 py-2 text-sm font-semibold;
-  list-style: none;
+  @apply list-none;
 }
 
 .mrf-walkthrough summary:has(> .mrf-disclosure-chevron)::-webkit-details-marker {
-  display: none;
+  @apply hidden;
 }
 
 .mrf-document-issues summary {
-  color: var(--muted);
+  @apply text-(--muted);
 }
 
 .mrf-disclosure-chevron {
@@ -448,8 +456,8 @@ details[open] > summary > .mrf-disclosure-chevron {
 
 .mrf-document-job {
   @apply flex min-w-0 flex-wrap items-start justify-between gap-3 rounded-lg border p-3;
-  border-color: var(--line);
-  background: var(--paper);
+  @apply border-(--line);
+  @apply bg-(--paper);
 }
 
 .mrf-document-job-title {
@@ -458,7 +466,7 @@ details[open] > summary > .mrf-disclosure-chevron {
 
 .mrf-document-job-copy {
   @apply min-w-0;
-  overflow-wrap: anywhere;
+  @apply wrap-anywhere;
 }
 
 .mrf-document-job-copy p {
@@ -466,7 +474,7 @@ details[open] > summary > .mrf-disclosure-chevron {
 }
 
 .mrf-dropzone[hidden] {
-  display: none;
+  @apply hidden;
 }
 
 @media (max-width: 34rem) {
@@ -477,12 +485,12 @@ details[open] > summary > .mrf-disclosure-chevron {
 
 .mrf-progress-wait {
   @apply mt-2 h-1 overflow-hidden rounded-full;
-  background: var(--line);
+  @apply bg-(--line);
 }
 
 .mrf-progress-wait span {
   @apply block h-full w-1/3 rounded-full;
-  background: var(--brand);
+  @apply bg-(--brand);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -604,7 +612,7 @@ details[open] > summary > .mrf-disclosure-chevron {
 }
 
 html[data-theme="dark"] .mrf-review-fields dt {
-  color: var(--muted);
+  @apply text-(--muted);
 }
 
 .mrf-review-fields dd {
@@ -622,7 +630,7 @@ html[data-theme="dark"] .mrf-review-fields dt {
 
 .mrf-submit-panel .mrf-autofill-confirmation {
   @apply m-0 min-h-11 cursor-pointer items-center gap-3 rounded-lg border p-3;
-  border-color: var(--line);
+  @apply border-(--line);
 }
 
 .mrf-submit-panel .mrf-autofill-confirmation input {
@@ -644,12 +652,12 @@ html[data-theme="dark"] .mrf-review-fields dt {
 
 .mrf-submitted-project {
   @apply mt-2 text-sm;
-  color: var(--muted);
+  @apply text-(--muted);
 }
 
 .mrf-detail-review-history {
   @apply mt-4 border-t pt-4;
-  border-color: var(--line);
+  @apply border-(--line);
 }
 
 .mrf-review-timeline {
@@ -661,17 +669,17 @@ html[data-theme="dark"] .mrf-review-fields dt {
 }
 
 .mrf-review-timeline li:not(:last-child)::after {
-  content: "";
+  @apply content-[""];
   @apply absolute bottom-0 top-2.5 w-px;
   inset-inline-start: 4px;
-  background: var(--line);
+  @apply bg-(--line);
 }
 
 .mrf-review-timeline li::before {
-  content: "";
+  @apply content-[""];
   @apply absolute top-2 z-1 size-2.5 rounded-full;
   inset-inline-start: 0;
-  background: var(--brand);
+  @apply bg-(--brand);
 }
 
 .mrf-review-timeline li:last-child {
@@ -681,7 +689,7 @@ html[data-theme="dark"] .mrf-review-fields dt {
 .mrf-review-event time,
 .mrf-review-actor {
   @apply text-sm;
-  color: var(--muted);
+  @apply text-(--muted);
 }
 
 .mrf-review-timeline p {
@@ -694,7 +702,7 @@ html[data-theme="dark"] .mrf-review-fields dt {
 
 .mrf-walkthrough .mrf-pdf-step[hidden],
 .mrf-walkthrough .mrf-submit-step[hidden] {
-  display: none;
+  @apply hidden;
 }
 
 .mrf-walkthrough :focus-visible {
@@ -767,7 +775,7 @@ html[data-theme="dark"] .mrf-review-fields dt {
 }
 
 html[data-theme="dark"] .mrf-review-fields dt {
-  color: var(--muted);
+  @apply text-(--muted);
 }
 
 .mrf-review-fields dd {
@@ -781,11 +789,11 @@ html[data-theme="dark"] .mrf-review-fields dt {
 
 .mrf-walkthrough summary:has(> .mrf-disclosure-chevron) {
   @apply flex cursor-pointer flex-wrap items-center gap-2 py-2 text-sm font-semibold;
-  list-style: none;
+  @apply list-none;
 }
 
 .mrf-walkthrough summary:has(> .mrf-disclosure-chevron)::-webkit-details-marker {
-  display: none;
+  @apply hidden;
 }
 
 .mrf-disclosure-chevron {
@@ -809,17 +817,17 @@ details[open] > summary > .mrf-disclosure-chevron {
 }
 
 .mrf-review-timeline li:not(:last-child)::after {
-  content: "";
+  @apply content-[""];
   @apply absolute bottom-0 top-2.5 w-px;
   inset-inline-start: 4px;
-  background: var(--line);
+  @apply bg-(--line);
 }
 
 .mrf-review-timeline li::before {
-  content: "";
+  @apply content-[""];
   @apply absolute top-2 z-1 size-2.5 rounded-full;
   inset-inline-start: 0;
-  background: var(--brand);
+  @apply bg-(--brand);
 }
 
 .mrf-review-timeline li:last-child {
@@ -829,7 +837,7 @@ details[open] > summary > .mrf-disclosure-chevron {
 .mrf-review-event time,
 .mrf-review-actor {
   @apply text-sm;
-  color: var(--muted);
+  @apply text-(--muted);
 }
 
 .mrf-review-timeline p {
