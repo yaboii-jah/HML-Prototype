@@ -21,6 +21,33 @@
   @apply m-0 min-w-0;
 }
 
+.mrf-procurement h3 {
+  @apply mb-1 mt-5;
+}
+
+.mrf-walkthrough .mrf-procurement .register-scroll table {
+  min-inline-size: 0;
+}
+
+.mrf-procurement .register-scroll tbody th {
+  white-space: normal;
+}
+
+@media (max-width: 30rem) {
+  .mrf-procurement .register-scroll table {
+    table-layout: fixed;
+  }
+
+  .mrf-procurement .register-scroll thead th:not(:first-child) {
+    inline-size: 30%;
+    white-space: nowrap;
+  }
+
+  .mrf-procurement .register-scroll :is(th, td) {
+    padding-inline: 0.5rem;
+  }
+}
+
 .mrf-detail-page .record-header {
   @apply m-0;
 }

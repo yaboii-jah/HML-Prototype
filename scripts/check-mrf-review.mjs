@@ -137,9 +137,24 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   ok(await client.from('role_grants').insert({ user_id: procurement.id, role: 'Procurement' }));
   await logout(second); await login(second, procurement); await second.navigate(`/requests/${mrf}`);
   await second.wait("return !!document.querySelector('.mrf-supporting-gallery')");
+  await second.wait("return document.querySelector('[aria-label=\"Remaining material demand\"] tbody tr')?.textContent.includes('12.125 pc')");
+  assert.equal(await browser.run("return !!document.querySelector('.mrf-procurement')"), false, 'Site Personnel do not see Procurement sourcing actions');
+  const sourcingLinks = [
+    [`/stock-transfers/source/${mrf}`, 'h1'],
+    [`/requests/${mrf}/quotes`, 'h1'],
+    [`/requests/${mrf}/purchasing#compare-and-award`, '#compare-and-award'],
+    [`/requests/${mrf}/purchasing#po-preparation`, '#po-preparation'],
+  ];
+  for (const [href, destination] of sourcingLinks) {
+    await second.click(`.mrf-procurement a[href="${href}"]`);
+    await second.wait(`return location.pathname+location.hash===${JSON.stringify(href)}&&!!document.querySelector(${JSON.stringify(destination)})`);
+    await second.navigate(`/requests/${mrf}`);
+    await second.wait("return !!document.querySelector('.mrf-supporting-gallery')");
+  }
   await fill(second, '.mrf-review-panel .field textarea', 'Correct the requirement');
   await click(second, 'Open correction');
   await browser.wait("return document.body.innerText.includes('Full correction')");
+  await second.wait("return document.querySelector('.mrf-procurement [role=status]')?.textContent.includes('paused until the correction')");
   assert.equal((await current(mrf)).procurementReady, false);
   await browser.navigate(`/requests/${mrf}/edit`);
   await fill(browser, 'input[name=sourceRef]', 'Corrected requirement');

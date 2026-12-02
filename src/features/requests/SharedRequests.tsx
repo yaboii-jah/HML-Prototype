@@ -131,6 +131,7 @@ function RequestDetail({ saved, data, lifecycle }: { saved: SavedMrf; data: Requ
       <RecordHeader backHref="/requests" backLabel="Material requests" eyebrow={projectName ?? ""} title={saved.ref}
         badges={<Badge value={saved.status}>{mrfStatusLabel(saved)}</Badge>} />
     </div>
+    {data.role === "Procurement" && <ProcurementSourcing saved={saved} monitoring={monitoring} />}
     <RequestLifecycle {...monitoring} />
     <div className="mrf-detail-grid">
       <section className="panel" aria-labelledby="mrf-general-heading">
@@ -173,17 +174,6 @@ function RequestDetail({ saved, data, lifecycle }: { saved: SavedMrf; data: Requ
       <Link className="button primary" href={`/requests/${saved.id}/edit`}>Edit MRF</Link>
     </section>}
     <MrfReview saved={saved} role={data.role} readOnly={sitePersonnel} />
-    {data.role === "Procurement" && (
-      <nav className="panel" aria-labelledby="procurement-heading">
-        <h2 id="procurement-heading">Procurement</h2>
-        <div className="button-row">
-          <Link className="button secondary" href={`/stock-transfers/source/${saved.id}`} prefetch={false}>Check site stock</Link>
-          <Link className="button secondary" href={`/requests/${saved.id}/quotes`} prefetch={false}>Upload &amp; review</Link>
-          <Link className="button secondary" href={`${purchasingHref}#compare-and-award`} prefetch={false}>Compare &amp; award</Link>
-          <Link className="button secondary" href={`${purchasingHref}#po-preparation`} prefetch={false}>PO preparation</Link>
-        </div>
-      </nav>
-    )}
     {!sitePersonnel && data.role !== "Procurement" && (
       <div className="form-actions">
         <Link className="button secondary" href={`/requests/${saved.id}/quotes`}>Supplier quotations</Link>
@@ -191,6 +181,38 @@ function RequestDetail({ saved, data, lifecycle }: { saved: SavedMrf; data: Requ
       </div>
     )}
   </div>;
+}
+
+function ProcurementSourcing({ saved, monitoring }: {
+  saved: SavedMrf;
+  monitoring: ReturnType<typeof useMonitoring<"lifecycle">>;
+}) {
+  const requestHref = `/requests/${saved.id}`;
+  const items = monitoring.view?.items ?? [];
+  const pause = saved.correctionKind ? "Sourcing changes are paused until the correction is approved and archived."
+    : saved.status === "approved" ? "Sourcing changes are paused until the approved PDFs finish archiving."
+      : "Sourcing starts after Project Manager approval and archiving.";
+
+  return <section className="panel mrf-procurement" aria-labelledby="procurement-heading">
+    <h2 id="procurement-heading">Procurement</h2>
+    {!saved.procurementReady && <p role="status">{pause}</p>}
+    <nav className="button-row" aria-label="Procurement actions">
+      <Link className="button secondary" href={`/stock-transfers/source/${saved.id}`} prefetch={false}>Check site stock</Link>
+      <Link className="button secondary" href={`${requestHref}/quotes`} prefetch={false}>Upload &amp; review</Link>
+      <Link className="button secondary" href={`${requestHref}/purchasing#compare-and-award`} prefetch={false}>Compare &amp; award</Link>
+      <Link className="button secondary" href={`${requestHref}/purchasing#po-preparation`} prefetch={false}>PO preparation</Link>
+    </nav>
+    {items.length > 0 && <>
+      <h3>Remaining demand</h3>
+      <p>{items.every(item => Number(item.unassigned) === 0)
+        ? "All requested quantities have a sourcing allocation."
+        : "Remaining quantities exclude existing allocations and stock under suitability review."}</p>
+      <Register embedded rows={items} unit="materials" scrollLabel="Remaining material demand"
+        headers={<><th scope="col">Material</th><th scope="col">Requested</th><th scope="col">Remaining</th></>}
+        renderRow={item => <tr key={item.id}><th scope="row">{item.material}</th>
+          <td>{item.requested} {item.unit}</td><td><strong>{item.unassigned} {item.unit}</strong></td></tr>} />
+    </>}
+  </section>;
 }
 
 function MaterialList({ items, edit, remove, add, detail = false }: {
