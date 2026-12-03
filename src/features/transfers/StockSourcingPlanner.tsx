@@ -219,7 +219,7 @@ export function StockSourcingPlanner({ sourcing, lifecycle, busy, uncertain, sen
       {changed && <button type="button" className="button secondary" disabled={disabled || waitingForRefresh} onClick={() => { setExpected(sourcing.demandVersion); setReviewing(false); }}>Use current version</button>}
       <button type="button" className="button primary" disabled={disabled || changed || waitingForRefresh || !selected.length || selected.length > 100} onClick={review}>Review selections</button>
     </div>
-    <RecordModal open={reviewing} title="Review stock selections" onClose={() => { if (!busy) setReviewing(false); }} closeDisabled={busy}
+    <RecordModal iconOnlyClose open={reviewing} title="Review stock selections" onClose={() => { if (!busy) setReviewing(false); }} closeDisabled={busy}
       footer={<div className="stock-confirm-footer">
         <label className="stock-check"><input type="checkbox" checked={verified} disabled={busy} onChange={event => setVerified(event.target.checked)} />
           <span>{selected.some(choice => choice.match === "direct")
@@ -229,7 +229,7 @@ export function StockSourcingPlanner({ sourcing, lifecycle, busy, uncertain, sen
           <button type="button" className="button primary" disabled={disabled || changed || waitingForRefresh || !verified || !selected.length || selected.some(invalid)} onClick={submit}>{busy ? "Sending…" : "Send requests"}</button></div>
       </div>}>
       <div className="stock-confirm">
-        <dl className="stock-route"><dt>Source project</dt><dd><strong>{sourceNames.get(activeSource) ?? "Source project"}</strong></dd></dl>
+        <dl className="stock-route stock-confirm-source"><dt>Source project</dt><dd><strong>{sourceNames.get(activeSource) ?? "Source project"}</strong></dd></dl>
         <InlineError message={error} />
         {sourcing.items.map(item => {
           const lines = selected.filter(choice => choice.itemId === item.id);
@@ -247,7 +247,7 @@ export function StockSourcingPlanner({ sourcing, lifecycle, busy, uncertain, sen
             })}</ul>
           </section>;
         })}
-        <section className="stock-confirm-material">
+        <section className="stock-confirm-material stock-confirm-remaining">
           <h3>Estimated remaining demand after this send</h3>
           <ul>{sourcing.items.map(item => {
             const remaining = subtract(decimal(item.unassigned), total(selected.filter(choice => choice.itemId === item.id)));

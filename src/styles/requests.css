@@ -51,3 +51,14 @@
   @apply flex;
   height: min(62dvh, 640px);
 }
+
+.mrf-dialog-fields,.mrf-goods-facts { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px }
+.mrf-dialog-wide { grid-column:1/-1 }
+.mrf-add-dialog > .field,.mrf-goods-facts { background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-md);padding:14px }
+.mrf-goods-facts { grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));margin:0 }
+.mrf-goods-facts dt { color:var(--muted);font-size:.8125rem }
+.mrf-goods-facts dd { margin:4px 0 0;font-weight:600 }
+.mrf-goods-dialog { overflow-wrap:anywhere }
+.mrf-goods-dialog h3 { margin:16px 0 4px;font-size:1rem }
+.mrf-goods-dialog p { margin:0;white-space:pre-wrap }
+.mrf-dialog-footer { display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line);padding-top:12px }

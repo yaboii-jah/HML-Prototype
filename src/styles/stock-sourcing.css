@@ -228,3 +228,8 @@
     @apply flex-1;
   }
 }
+
+.stock-confirm .stock-confirm-source,.stock-confirm .stock-confirm-remaining {
+  background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-md);padding:14px;
+}
+.stock-confirm-material li > strong { font-variant-numeric:tabular-nums }

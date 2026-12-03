@@ -245,12 +245,37 @@ function MaterialList({ items, edit, remove, add }: {
         <button type="button" className="button secondary" onClick={() => remove?.(item.id)}>Remove</button>
       </div></td>}
     </MaterialDetailsRow>} />
-    <RecordModal open={!!item} title={shown(item?.name)} onClose={() => setSelected(null)}>
-      {item && <dl className="mrf-draft-summary">
-        {materialFields.map(key => <div key={key}><dt>{labels[key]}</dt><dd>{shown(item[key])}</dd></div>)}
-      </dl>}
+    <RecordModal open={!!item} title={shown(item?.name)} iconOnlyClose onClose={() => setSelected(null)}>
+      {item && <div className="mrf-goods-dialog">
+        <dl className="mrf-goods-facts">
+          <div><dt>Quantity</dt><dd>{shown(item.quantity)} {item.unit}</dd></div>
+          <div><dt>Date needed</dt><dd>{shown(item.neededDate)}</dd></div>
+          <div><dt>Delivery location</dt><dd>{shown(item.location)}</dd></div>
+        </dl>
+        {item.purpose && <section><h3>Purpose</h3><p>{item.purpose}</p></section>}
+        {item.remarks && <section><h3>Remarks</h3><p>{item.remarks}</p></section>}
+      </div>}
     </RecordModal>
   </>;
+}
+
+function MaterialFormFields({ material, onChange }: { material: DraftMaterial; onChange: (patch: Partial<DraftMaterial>) => void }) {
+  return <div className="mrf-dialog-fields">
+    <div className="mrf-dialog-wide"><Field label="Material name"><input name="material-name" maxLength={4000} value={material.name}
+      onChange={event => onChange({ name:event.target.value })} /></Field></div>
+    <Field label="Quantity"><input name="material-quantity" inputMode="decimal" value={material.quantity ?? ""}
+      onChange={event => onChange({ quantity:event.target.value || null })} /></Field>
+    <Field label="Unit"><input name="material-unit" maxLength={4000} value={material.unit}
+      onChange={event => onChange({ unit:event.target.value })} /></Field>
+    <Field label="Date needed"><input name="material-neededDate" type="date" value={material.neededDate}
+      onChange={event => onChange({ neededDate:event.target.value })} /></Field>
+    <Field label="Delivery location"><input name="material-location" maxLength={4000} value={material.location}
+      onChange={event => onChange({ location:event.target.value })} /></Field>
+    <div className="mrf-dialog-wide"><Field label="Purpose"><input name="material-purpose" maxLength={4000} value={material.purpose}
+      onChange={event => onChange({ purpose:event.target.value })} /></Field></div>
+    <div className="mrf-dialog-wide"><Field label="Remarks"><textarea name="material-remarks" rows={2} maxLength={4000} value={material.remarks}
+      onChange={event => onChange({ remarks:event.target.value })} /></Field></div>
+  </div>;
 }
 
 function DraftEditor({ latest: serverRecord, data, initialStep, initialAutofill, autofillConfigured }: {
@@ -581,7 +606,13 @@ function DraftEditor({ latest: serverRecord, data, initialStep, initialAutofill,
           || !!appliedExtraction && deferredUpload && !!browserFile}
         onPendingChange={setWorkflowLocked} onSubmitted={() => { choosePdf(null); dirtyRef.current = false; router.push(`/requests/${latest.id}`); router.refresh(); }} />}
     </div>
-    <RecordModal open={!!newMaterial} title="Add material" onClose={() => setNewMaterial(null)}>
+    <RecordModal open={!!newMaterial} title="Add material" iconOnlyClose onClose={() => setNewMaterial(null)} footer={newMaterial&&<div className="mrf-dialog-footer">
+          <button type="button" className="button secondary" onClick={() => setNewMaterial(null)}>Cancel</button>
+          <button type="button" className="button primary" disabled={navigationLocked || !formEditable} onClick={() => {
+            change({ ...draft, items: [...draft.items, newMaterial] });
+            setNewMaterial(null);
+          }}>Add material</button>
+      </div>}>
       {newMaterial && <div className="mrf-add-dialog">
         {draft.items.length > 0 && <Field label="Copy from an existing material">
           <select value={copySource} onChange={event => {
@@ -594,22 +625,18 @@ function DraftEditor({ latest: serverRecord, data, initialStep, initialAutofill,
             {draft.items.map(item => <option key={item.id} value={item.id}>{shown(item.name)}</option>)}
           </select>
         </Field>}
-        <div className="form-grid">
-          {materialFields.map(key => <Field label={labels[key]} key={key}><input maxLength={4000} value={newMaterial[key]}
-            onChange={event => setNewMaterial({ ...newMaterial, [key]: event.target.value })} /></Field>)}
-          <Field label="Quantity"><input inputMode="decimal" value={newMaterial.quantity ?? ""} onChange={event => setNewMaterial({ ...newMaterial, quantity: event.target.value || null })} /></Field>
-          <Field label="Date needed"><input type="date" value={newMaterial.neededDate} onChange={event => setNewMaterial({ ...newMaterial, neededDate: event.target.value })} /></Field>
-        </div>
-        <div className="form-actions">
-          <button type="button" className="button secondary" onClick={() => setNewMaterial(null)}>Cancel</button>
-          <button type="button" className="button primary" disabled={navigationLocked || !formEditable} onClick={() => {
-            change({ ...draft, items: [...draft.items, newMaterial] });
-            setNewMaterial(null);
-          }}>Add material</button>
-        </div>
+        <MaterialFormFields material={newMaterial} onChange={patch=>setNewMaterial({ ...newMaterial,...patch })} />
       </div>}
+
     </RecordModal>
-    <RecordModal open={!!material} title="Material details" initialFocus={invalidMaterialField ? `[name="material-${invalidMaterialField}"]` : undefined} onClose={() => { setSelected(null); setInvalidMaterialField(undefined); }}>{material && <fieldset className="mrf-material-fields" disabled={!formEditable || busy || uncertain}><div className="form-grid">{materialFields.map(key => <Field label={labels[key]} key={key}><input name={`material-${key}`} maxLength={4000} value={material[key]} onChange={event => change({ ...draft, items: draft.items.map(item => item.id === material.id ? { ...item, [key]: event.target.value } : item) })} /></Field>)}<Field label="Quantity"><input name="material-quantity" inputMode="decimal" value={material.quantity ?? ""} onChange={event => change({ ...draft, items: draft.items.map(item => item.id === material.id ? { ...item, quantity: event.target.value || null } : item) })} /></Field><Field label="Date needed"><input name="material-neededDate" type="date" value={material.neededDate} onChange={event => change({ ...draft, items: draft.items.map(item => item.id === material.id ? { ...item, neededDate: event.target.value } : item) })} /></Field></div></fieldset>}</RecordModal>
+    <RecordModal open={!!material} title="Material details" iconOnlyClose
+      initialFocus={invalidMaterialField ? `[name="material-${invalidMaterialField}"]` : undefined}
+      onClose={() => { setSelected(null); setInvalidMaterialField(undefined); }}>
+      {material && <fieldset className="mrf-material-fields" disabled={!formEditable || busy || uncertain}>
+        <MaterialFormFields material={material} onChange={patch=>change({ ...draft,
+          items:draft.items.map(item=>item.id===material.id ? { ...item,...patch } : item) })} />
+      </fieldset>}
+    </RecordModal>
   </div>;
 }
 
