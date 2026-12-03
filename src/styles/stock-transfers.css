@@ -1,21 +1,42 @@
 /* Hallmark component: transfer detail; existing app tokens; pre-emit critique: P4 H4 E4 S5 R5 V4. */
+@reference "tailwindcss";
+
 .transfer-review-table{min-width:680px}
 .transfer-review-table input[type=number]{width:110px}
 .transfer-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .transfer-assignment-note{padding:14px;border:1px solid var(--line);border-left:3px solid var(--warn);background:var(--paper);border-radius:var(--radius-md)}
 .transfer-review-table small,.transfer-trip td small,.transfer-summary small{display:block;margin-top:4px;font-weight:400;color:var(--muted)}
 .transfer-summary strong{text-align:right}
-.stock-transfer-detail{display:grid;gap:16px;min-width:0}
-.stock-transfer-detail>.panel{margin:0;min-width:0}
+.stock-transfer-detail {
+  @apply grid gap-4 min-w-0;
+}
+.stock-transfer-detail > .panel {
+  @apply m-0 min-w-0;
+}
 .stock-transfer-detail>.record-header{margin-bottom:0}
-.stock-transfer-detail h2{margin-bottom:8px}
-.stock-transfer-detail .panel-heading{margin-bottom:16px}
-.stock-transfer-detail .panel-heading h2{margin-bottom:0}
-.stock-transfer-detail .panel-heading .helper-note{margin:8px 0 0}
+.stock-transfer-heading > .record-header {
+  @apply mb-0;
+}
+.stock-transfer-detail h2 {
+  @apply mb-2;
+}
+.stock-transfer-detail .panel-heading {
+  @apply mb-4;
+}
+.stock-transfer-detail .panel-heading h2 {
+  @apply mb-0;
+}
+.stock-transfer-detail .panel-heading .helper-note {
+  @apply m-0 mt-2;
+}
 .stock-transfer-detail .transfer-summary{margin-bottom:16px}
 .stock-transfer-detail .qa-bounded-table+.field{margin-top:16px}
-.stock-transfer-detail .transfer-form-actions{margin-top:16px}
-.stock-transfer-detail .transfer-form-actions:empty{display:none}
+.stock-transfer-detail .transfer-form-actions {
+  @apply mt-4;
+}
+.stock-transfer-detail .transfer-form-actions:empty {
+  @apply hidden;
+}
 .stock-transfer-detail .transfer-preview{margin-bottom:16px}
 .transfer-trip{scroll-margin-top:96px}
 .transfer-stock-posting,.transfer-stock-posted{margin-top:20px;padding-top:20px;border-top:1px solid var(--line);min-width:0}
@@ -32,13 +53,21 @@
 .transfer-onward-trips{margin-top:12px}
 .stock-transfer-detail .form-grid{align-items:start;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .stock-transfer-detail .form-grid .field{margin:0;min-width:0}
-.stock-transfer-detail input:not([type=checkbox]):not([type=file]),.stock-transfer-detail select{height:44px;min-height:44px;box-sizing:border-box;max-width:100%}
+.stock-transfer-detail input:not([type=checkbox]):not([type=file]), .stock-transfer-detail select {
+  @apply h-11 min-h-11 box-border max-w-full;
+}
 .stock-transfer-detail input[type=date]::-webkit-calendar-picker-indicator{padding:2px}
 .stock-transfer-detail .form-grid input,.stock-transfer-detail .form-grid select{width:100%;min-width:0}
 .stock-transfer-detail .transfer-schedule .form-grid{margin-bottom:16px}
-.stock-transfer-detail textarea{min-height:88px;resize:vertical}
-.stock-transfer-approval-form{display:grid;gap:var(--space-4,1rem)}
-.stock-transfer-approval-form fieldset{display:grid;gap:var(--space-4,1rem);min-width:0}
+.stock-transfer-detail textarea {
+  @apply min-h-[88px] resize-y;
+}
+.stock-transfer-approval-form {
+  @apply grid gap-[var(--space-4,1rem)] mt-4 pt-4 border-t border-t-(--line);
+}
+.stock-transfer-approval-form fieldset {
+  @apply grid gap-[var(--space-4,1rem)] min-w-0;
+}
 .stock-transfer-detail .data-table small{display:block}
 .stock-transfer-detail .transfer-review-status{display:grid;justify-items:start;gap:12px;margin-bottom:16px}
 .stock-transfer-detail .transfer-review-status ul{margin:0;padding-left:20px;line-height:1.6;color:var(--muted)}
@@ -82,4 +111,130 @@
   .stock-transfer-detail .transfer-actions .button{min-height:44px}
   .transfer-summary>div{gap:12px}
   .transfer-summary strong{min-width:0;overflow-wrap:anywhere}
+}
+
+.live-transfer-route {
+  @apply grid grid-cols-3 gap-y-3 gap-x-6 m-0 min-w-0;
+}
+.live-transfer-route dt {
+  @apply text-(--muted) text-[12px] font-semibold;
+}
+.live-transfer-route dd {
+  @apply m-0 mt-1 wrap-anywhere;
+}
+.stock-transfer-detail .live-transfer-register {
+  @apply min-w-[680px] table-fixed;
+}
+.live-transfer-register th:nth-child(1) {
+  @apply w-[20%];
+}
+.live-transfer-register th:nth-child(4) {
+  @apply w-[24%];
+}
+.live-transfer-register th:nth-child(5) {
+  @apply w-[16%];
+}
+.live-transfer-register td {
+  @apply wrap-anywhere;
+}
+.live-transfer-register .badge {
+  @apply whitespace-normal;
+}
+.stock-transfer-register .register-toolbar.toolbar {
+  @apply grid grid-cols-1 items-end;
+}
+.stock-transfer-register .register-toolbar .field {
+  @apply min-w-0 m-0;
+}
+.stock-transfer-register .register-toolbar input, .stock-transfer-register .register-toolbar select {
+  @apply w-full min-w-0 max-w-full m-0;
+}
+.stock-transfer-register .register-toolbar .button {
+  @apply min-h-11 justify-self-start;
+}
+@media (min-width: 36rem) {
+  .stock-transfer-register .register-toolbar.toolbar {
+    @apply grid-cols-2;
+  }
+}
+@media (min-width: 72rem) {
+  .stock-transfer-register .register-toolbar.toolbar {
+    grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)) auto;
+  }
+}
+.live-transfer-quantities {
+  @apply overflow-x-auto overscroll-x-contain;
+}
+.live-transfer-quantities table {
+  @apply w-full min-w-[620px] table-fixed border-collapse;
+}
+.live-transfer-quantities th, .live-transfer-quantities td {
+  @apply p-3 align-top whitespace-normal wrap-anywhere;
+}
+.live-transfer-quantities thead th {
+  @apply bg-(--paper) border-b border-b-(--line);
+}
+.live-transfer-quantities th:nth-child(n + 3) {
+  @apply w-[18%];
+}
+.live-transfer-quantities tbody tr + tr {
+  @apply border-t border-t-(--line);
+}
+.live-transfer-quantities .numeric {
+  @apply text-right tabular-nums;
+}
+.live-transfer-quantities small {
+  @apply block mt-1 text-(--muted) font-normal;
+}
+.transfer-note {
+  @apply mx-0 my-3;
+}
+.transfer-note dd, .transfer-event-reason {
+  @apply whitespace-pre-wrap;
+}
+.stock-transfer-approval-form .field {
+  @apply m-0;
+}
+.transfer-timeline {
+  @apply list-none m-0 mt-4 p-0;
+}
+.transfer-timeline > li {
+  @apply relative p-0 pb-4 pl-6 min-w-0 wrap-anywhere;
+}
+.transfer-timeline > li::before {
+  @apply content-[""] absolute top-[.45em] left-1 w-2 h-2 rounded-full bg-(--brand);
+}
+.transfer-timeline > li:not(:last-child)::after {
+  @apply content-[""] absolute left-[7px] bottom-0 w-px bg-(--line);
+  top: calc(.45em + 8px);
+}
+.transfer-timeline > li:last-child {
+  @apply pb-0;
+}
+.transfer-timeline .mrf-review-event {
+  @apply flex items-baseline gap-y-1 gap-x-4 flex-wrap;
+}
+.transfer-timeline .mrf-review-event time, .transfer-timeline .mrf-review-actor {
+  @apply text-[13px] text-(--muted);
+}
+.transfer-timeline p {
+  @apply m-0 mt-1;
+}
+.transfer-history-disclosure {
+  @apply mt-2;
+}
+.transfer-history-disclosure summary {
+  @apply flex items-center gap-2 cursor-pointer w-fit min-h-9 list-none font-semibold;
+}
+.transfer-history-disclosure summary::-webkit-details-marker {
+  @apply hidden;
+}
+.transfer-event-quantities {
+  @apply grid gap-2 m-0 mt-1 p-3 border border-(--line) rounded-(--radius-md);
+}
+.transfer-event-quantities dd {
+  @apply m-0 mt-1 text-(--muted);
+}
+@media (max-width: 480px) {
+  .live-transfer-route { @apply grid-cols-1; }
 }

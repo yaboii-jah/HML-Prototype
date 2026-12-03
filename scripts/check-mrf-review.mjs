@@ -78,6 +78,12 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   assert.deepEqual(preview, { status: 200, type: 'application/pdf', result: '%PDF-' });
   await click(second, 'Preview MRF form');
   await second.wait("return !!document.querySelector('dialog[open] .pdfViewer canvas, .mrf-general-heading [role=alert]')");
+  if (await second.run("return [...document.querySelectorAll('.mrf-general-heading dialog[open] button')].some(button=>button.textContent==='Refresh request')")) {
+    await click(second, 'Refresh request');
+    await second.wait("return !document.querySelector('.mrf-general-heading dialog[open]')");
+    await click(second, 'Preview MRF form');
+    await second.wait("return !!document.querySelector('dialog[open] .pdfViewer canvas, .mrf-general-heading [role=alert]')");
+  }
   assert.equal(await second.run("return document.querySelector('.mrf-general-heading [role=alert]')?.textContent || null"), null);
   await second.click('dialog[open] .record-modal-close');
   drive.files.get(mapping.folder_id).trashed = false;

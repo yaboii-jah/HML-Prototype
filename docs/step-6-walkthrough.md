@@ -4,6 +4,8 @@ Use this checklist to revisit one process at a time for the Step 6 redesign. Ope
 
 Use a dedicated branch for each Step 6 substep. Give workflow changes, substantial redesigns, migrations, and changes spanning several components their own commits after focused local checks. Bundle small spacing, icon, and copy fixes into the next related Step 6 commit. Record any pending manual or CI verification in the progress tracker.
 
+For each remaining substep, record which screens use Tailwind and shared tokens alongside the workflow sign-off. Note scoped custom CSS exceptions and any conversion still outstanding.
+
 The substeps map today's app. During each walkthrough, decide whether it needs a UI refresh, a workflow redesign, or a redesign with migration. Review affected handoffs together when a change spans substeps.
 
 For a proposed migration, define the new workflow and how existing records, in-flight work, permissions, and audit history carry forward. Scope rollout, recovery, and verification for that change.
@@ -16,7 +18,7 @@ For a proposed migration, define the new workflow and how existing records, in-f
 
 ## Stock-transfer branch
 
-- [ ] **6.4 Source stock from another project** — Procurement → requesting and source Site Personnel. **Check site stock** (`/stock-transfers/source/[id]`) → **Stock transfers** (`/stock-transfers`) → **Transfer detail** (`/stock-transfers/[id]`). Review matching, suitability, and release.
+- [x] **6.4 Source stock from another project** — Procurement → requesting and source Site Personnel. **Check site stock** (`/stock-transfers/source/[id]`) → **Stock transfers** (`/stock-transfers`) → **Transfer detail** (`/stock-transfers/[id]`). The user signed off on matching, suitability, and release on 2026-12-03. See the [progress tracker](progress-tracker.md#step-64-manual-sign-off).
 - [ ] **6.5 Transfer and receive stock** — Logistics → Procurement for warehouse stops → destination Site Personnel → Accounting. **Transfer detail**. Review trip planning, dispatch, forwarding, receipt, shortages, posting, and evidence review.
 
 ## Purchasing branch

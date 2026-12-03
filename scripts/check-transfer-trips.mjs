@@ -73,7 +73,14 @@ export async function checkTransferTrips({ browser,second,client,sql,login,logou
   await content(second,'Corrected driver');
   assert.equal(await second.run(`return !!document.querySelector('a[href="/requests/${fixture.request}"]');`),false);
   assert.equal(await second.run("return [...document.querySelectorAll('.transfer-trip-panel button')].length;"),0);
-  await second.run("document.querySelector('.transfer-trip-history summary').click(); document.querySelector('.transfer-trip-history li:nth-child(3) summary').click();");
+  await second.run(`
+    const history = document.querySelector('.transfer-trip-history');
+    const snapshot = [...history.querySelectorAll('li details')].find(details => details.textContent.includes('Original driver'));
+    if (!snapshot) throw Error('Original driver snapshot is missing');
+    const earlier = snapshot.parentElement.closest('.earlier-record-history');
+    if (earlier) earlier.querySelector('summary').click();
+    snapshot.querySelector('summary').click();
+  `);
   await content(second,'Original driver');
   for (const width of [1440,375]) {
     await second.call('Emulation.setDeviceMetricsOverride',{ width,height:1000,deviceScaleFactor:1,mobile:width<500 });

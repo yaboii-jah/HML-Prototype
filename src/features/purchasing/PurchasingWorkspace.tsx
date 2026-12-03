@@ -1,4 +1,5 @@
 "use client";
+import { RecentHistory } from "@/src/components/ui/RecentHistory";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -871,7 +872,7 @@ export function PurchasingWorkspace({
       <section className="panel">
         <h2>Purchasing history</h2>
         {!view.history.length && <p>No purchasing changes recorded.</p>}
-        {view.history.map((event) => (
+        <RecentHistory events={view.history} date={event => event.at}>{events => events.map((event) => (
           <div className="subform" key={event.id}>
             <strong>
               {historyLabels[event.action.replace("purchasing.", "")] ||
@@ -884,7 +885,7 @@ export function PurchasingWorkspace({
               <p>{event.details.reason}</p>
             )}
           </div>
-        ))}
+        ))}</RecentHistory>
       </section>
       <RecordModal
         open={!!editor}

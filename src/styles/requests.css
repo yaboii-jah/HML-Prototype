@@ -1,48 +1,42 @@
+@reference "tailwindcss";
+
 .shared-mrf-editor > fieldset,
 .mrf-material-fields {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
+  @apply min-w-0 m-0 p-0;
   border: 0;
 }
 
 .mrf-draft-summary {
-  display: grid;
+  @apply grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-  gap: 16px;
-  margin: 16px 0 24px;
+  @apply gap-4 m-0 mt-4 mb-6;
 }
 
 .mrf-draft-summary dt {
-  margin-bottom: 4px;
-  color: var(--muted);
-  font-size: 13px;
+  @apply mb-1 text-(--muted) text-[13px];
 }
 
 .mrf-draft-summary dd {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  @apply m-0 whitespace-pre-wrap wrap-anywhere;
 }
 
 .mrf-material-list.register.is-embedded {
-  min-height: 280px;
+  @apply min-h-[280px];
 }
 .mrf-documents .document-current,
 .mrf-documents .document-upload {
-  padding-block: var(--space-4, 1rem);
-  overflow-wrap: anywhere;
+  @apply py-[var(--space-4,1rem)] wrap-anywhere;
 }
 .mrf-documents fieldset {
   border: 0;
-  padding: 0;
-  margin-block: var(--space-4, 1rem);
-  min-width: 0;
+  @apply p-0 my-[var(--space-4,1rem)] min-w-0;
 }
-.mrf-documents progress { width: 100%; }
+.mrf-documents progress {
+  @apply w-full;
+}
 
 .mrf-extraction {
-  border-block-start: 1px solid var(--line);
+  @apply [border-block-start:1px_solid_var(--line)];
   margin-block-start: 1rem;
   padding-block-start: 1rem;
   scroll-margin-block-start: 4.5rem;
@@ -50,7 +44,10 @@
 
 .mrf-extraction-review {
   max-inline-size: 75ch;
-  overflow-wrap: anywhere;
+  @apply wrap-anywhere;
 }
 
-.mrf-pdf-preview { display: flex; height: min(62dvh, 640px); }
+.mrf-pdf-preview {
+  @apply flex;
+  height: min(62dvh, 640px);
+}

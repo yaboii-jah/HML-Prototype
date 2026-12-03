@@ -1,6 +1,6 @@
 # Progress Tracker
 
-**Last reviewed on 2026-12-02.** Start with the current-state sections and consult completed evidence as needed. See the [overview](project-overview.md), [architecture](architecture.md), [checklist](checklist.md) and [workflow rules](ai-workflow-rules.md).
+**Last reviewed on 2026-12-03.** Start with the current-state sections and consult completed evidence as needed. See the [overview](project-overview.md), [architecture](architecture.md), [checklist](checklist.md) and [workflow rules](ai-workflow-rules.md).
 
 ## Current Phase
 
@@ -10,7 +10,7 @@
 ## Current Goal
 
 - The tracker now owns the planned unit sequence. The completed Step 4 guide is retired. The [architecture](architecture.md#operational-migration-contracts) and [completion evidence](#completed) retain its durable requirements and outcomes.
-- Step 6 revisits the workspace process by process in the [Step 6 walkthrough guide](step-6-walkthrough.md). Manual walkthroughs passed through [Step 6.3](#step-63-manual-sign-off). Step 6.3 awaits merge. Step 6.4, sourcing stock from another project, is next.
+- Step 6 revisits the workspace process by process in the [Step 6 walkthrough guide](step-6-walkthrough.md). [Step 6.4](#step-64-manual-sign-off) passed user review and hosted verification. Step 6.5 starts after [PR #68](https://github.com/yaboii-jah/HML-Prototype/pull/68) merges.
 
 ## Step 6.1 manual sign-off
 
@@ -26,6 +26,17 @@
 ## Step 6.3 manual sign-off
 
 - On 2026-12-02, the user signed off on the Procurement sourcing walkthrough. [PR #67](https://github.com/yaboii-jah/HML-Prototype/pull/67) puts the four sourcing actions near the top of the MRF detail, consolidates remaining demand into Material lifecycle, and shows purpose and remarks directly in Goods across roles. Production build, focused lint, and isolated Edge checks passed for Procurement, Project Manager, and Site Personnel in both themes from 320 to 1440 px. At `31a6fd0`, [Verify](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46896622497) and [signed-in database acceptance](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46896622475) passed, including navigation through all four actions. Vercel remains deferred.
+
+## Steps 6.1–6.3 Tailwind conversion
+
+- On 2026-12-03, converted the MRF wizard, request register, review and document layouts, Procurement actions, and Material lifecycle to Tailwind v4 with shared tokens. The shared register, dialog, and tabs use the same styles across routes. Runtime register sizing and PDF geometry retain scoped CSS. Tailwind compilation and isolated Edge checks passed at 375 and 1440 px in both themes, with matching measured MRF geometry and colors and passing stock transfer regressions. Earlier workflow sign-offs stand. The full suite and repeat signed-in walkthrough were deferred.
+
+## Step 6.4 manual sign-off
+
+- On 2026-12-03, the user confirmed they had reviewed and tested sourcing stock from another project and approved the walkthrough. [PR #68](https://github.com/yaboii-jah/HML-Prototype/pull/68) uses the original prototype’s material-first table, sends one source project per request, retains picks for other projects, and shows remaining demand across the MRF in the review dialog.
+- The planner, review dialog, registers and filters, detail, and history use Tailwind v4 and shared tokens. Scoped CSS handles sticky table geometry and error popover placement. Review feedback added the borderless error trigger, compact split controls and suitability field, and long-name table wrapping. MRF review, transfer, trip, delivery, purchasing, and payment histories show three recent events with older entries expandable.
+- Standard local verification passed with 505 tests and a production build. The public browser suite passed, and isolated Edge checks covered phone and desktop in both themes, including mouse, keyboard and touch. The local gallery in `.verification/step64-review-pack` covers 26 states and labels updated UI fixture captures. Its disposable signed-in walkthrough verified 2.5-bag partial and 3-bag full reservations and recovery after an interrupted response.
+- On 2026-12-03, all four [Verify jobs](https://github.com/yaboii-jah/HML-Prototype/actions/runs/47004335642) and [Database foundation](https://github.com/yaboii-jah/HML-Prototype/actions/runs/47004335725/attempts/2) passed at `b23af47`. The database retry passed the signed-in transfer approval and trip checks after the first attempt stopped at a stale MRF preview.
 
 ## In Progress
 

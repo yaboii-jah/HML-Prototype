@@ -1,5 +1,6 @@
 'use client';
 
+import { RecentHistory } from "@/src/components/ui/RecentHistory";
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Field } from '@/src/components/ui/Primitives';
 import { quantity, type Departure } from '@/src/domain/deliveries/contracts';
@@ -222,13 +223,13 @@ export function TransferTrips({ record,busy,send,refresh }: {
           <button className="button primary" disabled={busy} onClick={()=>open('scheduleTrip',undefined,trip)}>Schedule onward trip</button>}
       </div>}
       {trip.state==='dispatched' && <TransferReceiving trip={trip} record={record} busy={busy||!!editor} send={send} refresh={refresh} />}
-      <details className="transfer-trip-history"><summary>Trip history</summary>
-        <ol>{trip.history.map(event=><li key={event.id}>
+      {trip.history.length > 0 && <section className="transfer-trip-history"><h4>Trip history</h4>
+        <RecentHistory events={trip.history} date={event => event.at}>{events => <ol>{events.map(event=><li key={event.id}>
           <strong>{historyLabels[event.action]??event.action}</strong> · {event.actorName} · {when(event.at)}
           {event.reason && <p>{event.reason}</p>}
           <details><summary>Saved details</summary><TripFacts trip={event.snapshot} record={record} /></details>
-        </li>)}</ol>
-      </details>
+        </li>)}</ol>}</RecentHistory>
+      </section>}
     </article>)}
   </section>;
 }

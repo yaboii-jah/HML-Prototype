@@ -1,11 +1,25 @@
 /* Hallmark component: stock sourcing; existing app tokens; pre-emit critique: P4 H4 E4 S5 R5 V3. */
-.stock-sourcing{min-width:0}
-.stock-sourcing-heading{align-items:flex-start;gap:16px}
+@reference "tailwindcss";
+
+.stock-sourcing {
+  @apply min-w-0;
+}
+.stock-sourcing-heading {
+  @apply items-start gap-4;
+}
 .stock-sourcing h3,.stock-review-list h3{font-size:15px;margin:0 0 12px}
-.stock-source-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:24px 0 16px}
-.stock-source-fields .field{min-width:0;margin:0}
-.stock-source-fields input,.stock-source-fields select{width:100%;min-width:0}
-.stock-other-projects{font-size:13px;line-height:1.6;color:var(--muted)}
+.stock-source-fields {
+  @apply grid grid-cols-2 gap-5 mt-6 mb-4;
+}
+.stock-source-fields .field {
+  @apply min-w-0 m-0;
+}
+.stock-source-fields input, .stock-source-fields select {
+  @apply w-full min-w-0;
+}
+.stock-other-projects {
+  @apply text-[13px] leading-[1.6] text-(--muted);
+}
 .stock-table-scroll{margin:16px 0}
 .stock-table-scroll:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 .stock-table-scroll .stock-sourcing-table{min-width:1440px;width:100%;table-layout:fixed}
@@ -25,11 +39,17 @@
 .stock-material-name{display:block;font-weight:700;line-height:1.6;overflow-wrap:anywhere}
 .stock-unit{display:block;margin-top:4px;font-size:12px;color:var(--muted)}
 .stock-count{font-variant-numeric:tabular-nums}
-.stock-cell-note{display:block;font-size:12px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
+.stock-cell-note {
+  @apply block text-[12px] leading-[1.6] text-(--muted) wrap-anywhere;
+}
 .stock-sourcing-table th>.stock-cell-note,.stock-sourcing-table td>.stock-cell-note{margin-top:8px}
 .stock-sourced-breakdown{display:grid;gap:6px;font-size:12px}
-.stock-source-control{display:grid;gap:8px;min-width:0}
-.stock-source-control select{width:100%;min-width:0;max-width:100%;margin:0}
+.stock-source-control {
+  @apply grid gap-2 min-w-0;
+}
+.stock-source-control select {
+  @apply w-full min-w-0 max-w-full m-0;
+}
 .stock-source-control>input,.stock-match-control textarea{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
 .stock-match-control .field{min-width:0;margin:0;font-size:12px}
 .stock-match-control textarea{min-height:88px;resize:vertical}
@@ -40,18 +60,26 @@
 .stock-quantity-line .stock-unit{flex:none;margin:0}
 .stock-available-count{display:flex;align-items:baseline;gap:6px;white-space:nowrap}
 .stock-available-count .stock-unit{margin:0}
-.stock-sourcing .stock-row-button{min-height:34px;padding:6px 10px;white-space:nowrap;font-size:12px}
+.stock-sourcing .stock-row-button {
+  @apply min-h-[34px] px-2.5 py-1.5 whitespace-nowrap text-[12px];
+}
 .stock-sourcing .stock-row-button.danger-outline{color:var(--bad)}
 .stock-search-controls>.stock-cell-note{flex-basis:100%}
 .stock-sourcing .text-link,.stock-review-list .text-link{min-height:44px;display:inline-flex;align-items:center;text-align:left}
 .stock-match-control{display:grid;justify-items:start;gap:8px;min-width:0}
 .stock-final-verification{margin:20px 0 0;font-size:13px}
-.stock-check{display:flex;gap:8px;align-items:flex-start;margin:0;font-size:12px;line-height:1.6}
-.stock-check input{width:18px;height:18px;min-height:18px;flex:none;margin:2px 0 0;accent-color:var(--brand)}
+.stock-check {
+  @apply flex gap-2 items-start m-0 text-[12px] leading-[1.6];
+}
+.stock-check input {
+  @apply w-[18px] h-[18px] min-h-[18px] flex-none m-0 mt-0.5 accent-(--brand);
+}
 .stock-match-control .badge{white-space:normal}
 .stock-review-list{display:grid;gap:12px}
 .stock-review-card{min-width:0;padding:16px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--paper)}
-.stock-card-heading,.stock-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.stock-card-heading, .stock-footer {
+  @apply flex items-center justify-between gap-3 flex-wrap;
+}
 .stock-card-heading h3{margin:0}
 .stock-review-card p,.stock-review-choice p{overflow-wrap:anywhere;line-height:1.6}
 .stock-specs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:16px 0}
@@ -64,10 +92,139 @@
 .stock-review-group{margin:18px 0;border-top:1px solid var(--line);padding-top:16px}
 .stock-review-choice strong{overflow-wrap:anywhere}
 .stock-review-choice{padding:12px 0;border-bottom:1px solid var(--line)}
-.stock-sourcing [aria-invalid=true]{border-color:var(--bad)}
-.stock-footer{margin-top:16px}
-.stock-footer p{flex:1;min-width:160px}
-.stock-footer .button{flex:none}
-@media(max-width:768px){.stock-source-fields{grid-template-columns:minmax(0,1fr);gap:16px}.stock-sourcing-heading{flex-wrap:wrap}}
-@media(max-width:768px),(pointer:coarse){.stock-sourcing .stock-row-button{min-height:44px}}
-@media(max-width:480px){.stock-specs{grid-template-columns:minmax(0,1fr);gap:12px}.stock-review-card{padding:12px}.stock-sourcing-heading .button{max-width:100%}.stock-card-heading>.badge{white-space:normal}.stock-footer{align-items:flex-start;flex-direction:column}}
+.stock-sourcing [aria-invalid=true] {
+  @apply border-(--bad);
+}
+.stock-footer {
+  @apply mt-4;
+}
+.stock-footer p {
+  @apply flex-1 min-w-[160px];
+}
+.stock-footer .button {
+  @apply flex-none;
+}
+@media (max-width: 768px) {
+  .stock-source-fields { @apply grid-cols-1 gap-4; }
+  .stock-sourcing-heading { @apply flex-wrap; }
+}
+@media (max-width: 768px), (pointer: coarse) {
+  .stock-sourcing .stock-row-button { @apply min-h-11; }
+}
+@media (max-width: 480px) {
+  .stock-specs{grid-template-columns:minmax(0,1fr);gap:12px}
+  .stock-review-card{padding:12px}
+  .stock-card-heading>.badge{white-space:normal}
+  .stock-sourcing-heading .button { @apply max-w-full; }
+  .stock-footer { @apply items-start flex-col; }
+}
+
+.live-stock-sourcing .stock-sourcing-table {
+  @apply min-w-[1180px];
+}
+.live-stock-sourcing .stock-col-source {
+  @apply w-[24%];
+}
+.live-stock-sourcing .stock-col-match {
+  @apply w-[18%];
+}
+.live-stock-sourcing .stock-sourcing-table :is(th, td) {
+  @apply px-3 py-3;
+}
+.live-stock-sourcing .stock-sourcing-table th {
+  @apply whitespace-normal wrap-anywhere;
+}
+.live-stock-sourcing .stock-sourcing-table input,
+.live-stock-sourcing .stock-sourcing-table select,
+.live-stock-sourcing .stock-sourcing-table textarea,
+.live-stock-sourcing .stock-sourcing-table .field {
+  @apply m-0 w-full min-w-0;
+}
+.stock-picker-actions {
+  @apply flex flex-wrap gap-2;
+}
+.stock-field-control {
+  @apply flex min-w-0 items-start gap-1;
+}
+.stock-field-issue-anchor {
+  @apply shrink-0;
+}
+.stock-validation-status {
+  @apply sr-only;
+}
+.stock-field-control [aria-invalid="true"] {
+  @apply border-(--bad);
+}
+.stock-explanation > label {
+  @apply font-semibold;
+}
+.stock-match-control .stock-explanation textarea {
+  @apply min-h-0;
+}
+.stock-field-issue {
+  @apply grid size-9 shrink-0 place-items-center rounded-(--radius-md) border-0 bg-transparent text-(--bad);
+  anchor-name: var(--stock-issue-anchor);
+}
+.stock-field-issue:focus-visible {
+  @apply outline-2 outline-offset-2 outline-(--brand);
+}
+.stock-field-message {
+  @apply fixed inset-auto m-0 w-max max-w-[min(18rem,calc(100dvw-2rem))] rounded-(--radius-md) border border-(--line) bg-(--surface) px-3 py-2 text-[12px] text-(--ink) shadow-(--shadow) wrap-anywhere;
+  position-anchor: var(--stock-issue-anchor);
+  position-area: block-end span-inline-start;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+}
+.stock-route {
+  @apply grid gap-1 m-0 min-w-0;
+}
+.stock-route dt {
+  @apply text-(--muted) text-[12px] font-semibold;
+}
+.stock-route dd {
+  @apply m-0 wrap-anywhere;
+}
+.record-dialog:has(.stock-confirm) {
+  width: min(780px, calc(100vw - var(--record-dialog-viewport-space)));
+}
+.stock-confirm {
+  @apply grid gap-4 wrap-anywhere;
+}
+.stock-confirm-material {
+  @apply px-4 py-3 border border-(--line) rounded-(--radius-md);
+}
+.stock-confirm-material h3 {
+  @apply m-0 text-[14px];
+}
+.stock-confirm-material ul {
+  @apply mx-0 my-2 p-0 list-none;
+}
+.stock-confirm-material li {
+  @apply grid gap-y-2 gap-x-4 py-2;
+  grid-template-columns: minmax(0,1fr) minmax(0,auto);
+}
+.stock-confirm-material li + li {
+  @apply border-t border-t-(--line);
+}
+.stock-confirm-material li p {
+  @apply text-(--muted) text-[13px] m-0 mt-1 whitespace-pre-wrap;
+}
+.stock-confirm-material li > strong {
+  @apply tabular-nums text-right;
+}
+.stock-confirm-footer {
+  @apply grid gap-3 flex-none pt-3 border-t border-t-(--line);
+}
+.stock-confirm-footer .button-row {
+  @apply justify-end;
+}
+@media (max-width: 480px) {
+  .stock-confirm-material {
+    @apply p-3;
+  }
+  .record-dialog:has(.stock-confirm) {
+    --record-dialog-viewport-space: 24px;
+  }
+  .stock-confirm-footer .button-row > * {
+    @apply flex-1;
+  }
+}

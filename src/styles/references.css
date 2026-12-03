@@ -1,3 +1,4 @@
+@reference "tailwindcss";
 .reference-count{color:var(--muted);font-size:12px}
 .reference-note{color:var(--muted);font-size:12px;margin:-5px 0 12px}
 .reference-dropzone{min-height:190px;border:1px dashed var(--color-reference-dropzone-rule);border-radius:5px;background:var(--paper);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:22px;transition:border-color .16s ease,background-color .16s ease}
@@ -36,17 +37,50 @@ html[data-theme="dark"] .reference-upload-icon path:nth-child(2){fill:var(--colo
 
 /* Hallmark · existing app palette · guided form · P5 H4 E4 S5 R5 V4 */
 .request-wizard [hidden]{display:none!important}
-.request-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;list-style:none;margin:0 0 24px;padding:0}
-.request-steps li{min-width:0}
-.request-steps button{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:10px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--muted);font-size:12px;font-weight:700;white-space:nowrap}
-.request-steps button:disabled{opacity:1;cursor:default}
-.request-steps button:not(:disabled):hover{border-color:var(--brand);color:var(--brand)}
-.request-steps button[aria-current="step"]{border-color:var(--brand);color:var(--brand);background:color-mix(in srgb,var(--brand) 6%,var(--surface))}
-.request-step-number{display:grid;place-items:center;flex:none;width:26px;height:26px;border:1px solid var(--line);border-radius:50%;font-size:12px}
-.request-steps button[aria-current="step"] .request-step-number{border-color:var(--brand);background:var(--brand);color:var(--surface)}
+.request-steps {
+  @apply grid grid-cols-3 gap-2 list-none m-0 mb-6 p-0;
+}
+.request-steps li {
+  @apply min-w-0;
+}
+.request-steps button {
+  @apply flex items-center gap-2.5 w-full min-h-12 p-2.5 border border-(--line);
+  @apply rounded-(--radius) bg-(--surface) text-(--muted) text-[12px] font-bold whitespace-nowrap;
+}
+.request-steps button:disabled {
+  @apply opacity-100 cursor-default;
+}
+.request-steps button:not(:disabled):hover {
+  @apply border-(--brand);
+  @apply text-(--brand);
+}
+.request-steps button[aria-current="step"] {
+  @apply border-(--brand);
+  @apply text-(--brand);
+  background:color-mix(in srgb,var(--brand) 6%,var(--surface))
+}
+.request-step-number {
+  @apply grid;
+  place-items:center;
+  @apply flex-none;
+  width:26px;
+  height:26px;
+  @apply border border-(--line);
+  @apply rounded-full text-[12px];
+}
+.request-steps button[aria-current="step"] .request-step-number {
+  @apply border-(--brand);
+  @apply bg-(--brand);
+  color:var(--surface)
+}
 .request-step-heading{margin-bottom:18px}
-.request-step-heading h2{margin-bottom:6px;overflow-wrap:anywhere}
-.request-step-heading p{margin:0;font-size:13px}
+.request-step-heading h2 {
+  margin-bottom:6px;
+  @apply wrap-anywhere;
+}
+.request-step-heading p {
+  @apply m-0 text-[13px];
+}
 .request-wizard-actions{justify-content:space-between;gap:16px}
 .request-wizard-actions>div{display:flex;gap:8px;flex-wrap:wrap}
 .request-review-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0}
@@ -66,8 +100,14 @@ html[data-theme="dark"] .reference-upload-icon path:nth-child(2){fill:var(--colo
 .request-review-table .material-table-name small{white-space:pre-wrap;overflow-wrap:anywhere}
 .request-review-table td{overflow-wrap:anywhere}
 @media(max-width:650px){
-  .request-steps{gap:5px;margin-bottom:20px}
-  .request-steps button{flex-direction:column;gap:6px;padding:10px 2px;font-size:11px}
+  .request-steps {
+  @apply gap-1.25 mb-5;
+  }
+  .request-steps button {
+  @apply flex-col gap-1.5;
+  padding:10px 2px;
+  @apply text-[11px];
+  }
   .request-review-details{grid-template-columns:1fr}
   .request-wizard-actions>div{flex:1 1 100%;justify-content:flex-end}
 }

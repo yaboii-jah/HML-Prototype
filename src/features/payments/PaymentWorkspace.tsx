@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useFoundationRealtime } from "@/src/app-state/FoundationRealtime";
 import { Badge, Field, PageHeader } from "@/src/components/ui/Primitives";
+import { RecentHistory } from "@/src/components/ui/RecentHistory";
 import { RecordModal } from "@/src/components/ui/RecordModal";
 import { formatPhp, moneyCents } from "@/src/domain/projects/projects";
 import { COORDINATION_STATUSES, PAYMENT_METHODS, PRIORITIES, emptyPaymentBody, emptyPlan, philippineToday,
@@ -13,11 +14,13 @@ import "./payments.css";
 
 const when = (at: string) => new Date(at).toLocaleString("en-PH", { timeZone: "Asia/Manila" });
 function EventHistory({ events }: { events: PaymentEvent[] }) {
-  return <ol className="payment-history">{events.map(e => <li key={e.id}>
-    <strong>{e.action || "No-cash settlement"}</strong>{e.reason && <p>{e.reason}</p>}
-    <small>{e.actor.name} · {e.actor.activeRole} · {when(e.at)}</small>
-    {e.reversal && <p>Reversed by {e.reversal.actor.name} · {when(e.reversal.at)} · {e.reversal.reason}</p>}
-  </li>)}</ol>;
+  return <RecentHistory events={events} date={event => event.at}>{entries =>
+    <ol className="payment-history">{entries.map(e => <li key={e.id}>
+      <strong>{e.action || "No-cash settlement"}</strong>{e.reason && <p>{e.reason}</p>}
+      <small>{e.actor.name} · {e.actor.activeRole} · {when(e.at)}</small>
+      {e.reversal && <p>Reversed by {e.reversal.actor.name} · {when(e.reversal.at)} · {e.reversal.reason}</p>}
+    </li>)}</ol>}
+  </RecentHistory>;
 }
 type Editor = { id: string; body: PaymentBody; version: string; replacesId?: string };
 type Decision = { type: PaymentCommand["type"]; version: string; draftId?: string; reason: string; reviewed: boolean };
@@ -90,7 +93,7 @@ export function PaymentWorkspace({ initial, poId, embedded = false }: { initial:
         </article>;
       })}
     </section>
-    <section className="panel"><h2>Clearance and no-cash history</h2><p>Invalidated clearance requires a fresh Accounting action. Completed deliveries and stock remain unchanged.</p><EventHistory events={[...saved.clearanceHistory, ...saved.noCashHistory].sort((a, b) => a.at.localeCompare(b.at))} /></section>
+    <section className="panel"><h2>Clearance and no-cash history</h2><p>Invalidated clearance requires a fresh Accounting action. Completed deliveries and stock remain unchanged.</p><EventHistory events={[...saved.clearanceHistory, ...saved.noCashHistory]} /></section>
     {operation.message && !editor && !decision && <p role="status">{operation.message}</p>}
     {operation.uncertain && !decision && <button type="button" className="button secondary" disabled={operation.running} onClick={async () => { const result = await operation.recover(); if (result?.ok) setEditor(null); }}>Check saved outcome</button>}
     {decision && <RecordModal open title={actionLabels[decision.type] || 'Record payment action'} onClose={() => { if (!operation.busy) setDecision(null); }}>
@@ -128,7 +131,11 @@ function CoordinationPanel({ record: saved, role, actorId }: { record: PaymentRe
       <div className="form-actions"><button className="button primary" disabled={operation.busy || edit.version !== saved.version}>Save reviewed plan</button><button type="button" className="button secondary" disabled={operation.busy} onClick={() => setEdit(null)}>Discard unsaved plan</button></div>
     </form>}{operation.message && <p role="status">{operation.message}</p>}
     {operation.uncertain && <button type="button" className="button secondary" disabled={operation.running} onClick={async () => { const result = await operation.recover(); if (result?.ok) setEdit(null); }}>Check saved outcome</button>}
-    {saved.coordinationHistory.length > 0 && <details><summary>Coordination history</summary><ol className="payment-history">{saved.coordinationHistory.map(e => <li key={e.id}><strong>{e.plan.priority} · {e.plan.status}</strong><p>{e.plan.plannedDate || 'No planned date'} · {e.plan.note || 'No note'}</p><small>{e.actor.name} · {when(e.at)}</small></li>)}</ol></details>}
+    {saved.coordinationHistory.length > 0 && <section><h3>Coordination history</h3>
+      <RecentHistory events={saved.coordinationHistory} date={event => event.at}>{events =>
+        <ol className="payment-history">{events.map(e => <li key={e.id}><strong>{e.plan.priority} · {e.plan.status}</strong><p>{e.plan.plannedDate || 'No planned date'} · {e.plan.note || 'No note'}</p><small>{e.actor.name} · {when(e.at)}</small></li>)}</ol>}
+      </RecentHistory>
+    </section>}
   </section>;
 }
 
