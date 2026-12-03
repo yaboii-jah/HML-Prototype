@@ -19,7 +19,7 @@ export async function checkTransferReceiving({ browser,second,client,sql,login,l
   const [folderId,rootId]=(await sql(`select folder_id||'|'||root_id from private.project_document_folders where project_id='${fixture.destination}' and current;`)).output.trim().split('|');
   drive.files.set(rootId,{ id:rootId,name:'Fixture root',parents:[],mimeType:'application/vnd.google-apps.folder',trashed:false,capabilities:{ canAddChildren:true } });
   drive.files.set(folderId,{ id:folderId,name:'Transfer fixture',parents:[rootId],mimeType:'application/vnd.google-apps.folder',trashed:false,capabilities:{ canAddChildren:true } });
-  const { staff,click,field }=transferBrowserTools(client);
+  const { staff,click,field,tripAction }=transferBrowserTools(client);
   const procurement=await staff('Procurement'),logistics=await staff('Logistics');
   const destination=await staff('Site Personnel',fixture.destination),source=await staff('Site Personnel',fixture.source);
   const accounting=await staff('Accounting');
@@ -28,13 +28,14 @@ export async function checkTransferReceiving({ browser,second,client,sql,login,l
   const enter=async(page,identity)=>{ await logout(page); await login(page,identity); await page.navigate(path); await content(page,'Transfer trips'); };
   const openEditor=(page,label,ready)=>page.wait(`
     const panel=document.querySelector('.transfer-trip-panel');
-    if (panel?.textContent.includes(${JSON.stringify(ready)})) return true;
+    if ((document.querySelector('dialog[open]')||panel)?.textContent.includes(${JSON.stringify(ready)})) return true;
     [...(panel?.querySelectorAll('button')??[])].find(b=>!b.disabled&&b.textContent.trim()===${JSON.stringify(label)})?.click();
     return false;`);
 
   await enter(browser,procurement);
-  await openEditor(browser,'Confirm warehouse receiving','Discrepancy explanation');
+  await openEditor(browser,'Confirm warehouse receiving','Actual arrival (PH)');
   await field(browser,'Accepted','5.5'); await field(browser,'Missing','0.5');
+  await browser.wait("return !!document.querySelector('dialog[open] textarea')");
   await field(browser,'Discrepancy explanation','Half a bag was missing at the warehouse');
   await click(browser,'Save receiving');
   await content(browser,'5.5 available to forward');
@@ -43,17 +44,20 @@ export async function checkTransferReceiving({ browser,second,client,sql,login,l
   await openEditor(browser,'Schedule onward trip','5.5 bags available for this trip');
   await field(browser,'Load for Requested cement (bags)','4');
   await click(browser,'Save schedule');
-  await content(browser,'Warehouse to site');
+  await browser.wait("return !!document.querySelector('[data-transfer-route=warehouse-site]')");
   await click(browser,'Record departure');
-  await browser.run("document.querySelector('.transfer-trip-editor input[type=checkbox]').click()");
+  await browser.run("document.querySelector('dialog[open] .transfer-dialog-form input[type=checkbox]').click()");
   await click(browser,'Record departure');
+  await browser.run("document.querySelector('[data-transfer-route=site-warehouse] .transfer-trip-link').click()");
+  await click(browser,'Receipt');
   await content(browser,'1.5 available to forward');
   const onward=await transferResult(sql,`select jsonb_build_object('id',id,'ref',ref) from private.transfer_trips
     where parent_trip_id='${fixture.warehouse}' and state='dispatched';`);
 
   await enter(browser,destination);
-  await openEditor(browser,'Confirm site receiving','Discrepancy explanation');
+  await openEditor(browser,'Confirm site receiving','Actual arrival (PH)');
   await field(browser,'Accepted','3.8'); await field(browser,'Rejected','0.2');
+  await browser.wait("return !!document.querySelector('dialog[open] textarea')");
   await field(browser,'Discrepancy explanation','A damaged package contained 0.2 bags');
   await click(browser,'Save receiving');
   await click(browser,'Post accepted stock');
@@ -81,8 +85,11 @@ export async function checkTransferReceiving({ browser,second,client,sql,login,l
     files.items.add(new File([await receipt.blob()],'signed-transfer-fixture.pdf',{ type:'application/pdf' }));
     const input=[...section.querySelectorAll('input[type=file]')].find(input=>input.multiple);
     input.files=files.files; input.dispatchEvent(new Event('change',{bubbles:true}));`);
+  await browser.wait('return !!document.querySelector(".transfer-upload-queue")');
+  assert.equal(await browser.run("return !!document.querySelector('.transfer-evidence-list a[aria-label=\"Open signed-transfer-fixture.pdf\"]')"),false, 'Selecting a file does not upload it');
+  await click(browser,'Upload');
   await browser.wait(`return [...document.querySelectorAll(${JSON.stringify(selector+' li')})].some(li=>
-    li.textContent.includes('signed-transfer-fixture.pdf')&&li.textContent.includes('complete'));`,30000);
+    li.textContent.includes('signed-transfer-fixture.pdf')&&li.textContent.includes('Archived'));`,30000);
   const signed=(await sql(`select f.id from private.transfer_receipt_files f join private.transfer_receipt_versions v on v.id=f.version_id
     where v.trip_id='${onward.id}' and f.kind='signed' and f.current_evidence;`)).output.trim();
   const providerId=(await sql(`select drive_id from private.transfer_receipt_files where id='${signed}';`)).output.trim();
@@ -94,12 +101,13 @@ export async function checkTransferReceiving({ browser,second,client,sql,login,l
   assert.deepEqual(drive.files.get(category.parents[0]).parents,[folderId]);
   assert.equal(await browser.run(`return (await fetch('/api/transfer-files/${signed}')).status`),403);
   await enter(second,source);
-  await content(second,'3.8 bags accepted');
+  await second.wait("return [...document.querySelectorAll('.transfer-receipt-materials dl div')].some(entry=>entry.querySelector('dt')?.textContent==='Accepted'&&entry.querySelector('dd')?.textContent==='3.8 bags');");
   assert.equal(await second.run(`return !!document.querySelector(${JSON.stringify(selector+' a[href^="/api/transfer-files/"]')});`),false);
 
   await enter(browser,accounting);
+  await tripAction(browser,'warehouse-site','View receipt');
   await openEditor(browser,'Request replacement evidence','What needs to be replaced?');
-  await click(browser,'Close');
+  await browser.run("document.querySelector('dialog[open] .transfer-receipt-evidence form button.secondary:last-child').click()");
   await click(browser,'Approve receipt evidence');
   await content(browser,'Evidence approved');
   assert.equal(await browser.run(`return (await fetch('/api/transfer-files/${signed}',{ headers:{ Range:'bytes=0-4' } })).status`),206);

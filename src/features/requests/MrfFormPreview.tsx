@@ -55,7 +55,7 @@ export function MrfFormPreview({ source, refresh }: { source?: PreviewSource; re
       setOpened(source);
     }}>{source?.download ? "Preview approved MRF" : "Preview MRF form"}</button>
     {denied && <InlineError message="The MRF form is unavailable for your current access." />}
-    <RecordModal open={!!opened} title={archived ? "Approved MRF" : "MRF form preview"} onClose={close}>
+    <RecordModal iconOnlyClose open={!!opened} title={archived ? "Approved MRF" : "MRF form preview"} onClose={close}>
       {!active ? <>
         <InlineError message="The saved request or its documents changed. Refresh to open the current form." />
         <button type="button" className="button secondary" onClick={() => { close(); refresh(); }}>Refresh request</button>

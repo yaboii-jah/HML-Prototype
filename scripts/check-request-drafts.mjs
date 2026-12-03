@@ -60,9 +60,12 @@ export async function checkRequestDrafts({ browser, second, client, login, logou
   await browser.run("[...document.querySelectorAll('button')].find(el=>el.textContent==='Add material').click()");
   await browser.wait("return !!document.querySelector('.record-dialog[open] .mrf-add-dialog input')");
   await checkLayout('Material editor', '.record-dialog[open]');
-  await browser.fill('.record-dialog[open] .mrf-add-dialog .form-grid .field:nth-child(1) input', 'Cement');
-  await browser.fill('.record-dialog[open] .mrf-add-dialog .form-grid .field:nth-child(2) input', 'bag');
-  await browser.click('.record-dialog[open] .mrf-add-dialog .button.primary');
+  await browser.fill('.record-dialog[open] input[name=material-name]', 'Cement');
+  await browser.fill('.record-dialog[open] input[name=material-unit]', 'bag');
+  await browser.run(`const submit = [...document.querySelectorAll('.record-dialog[open] button')]
+    .find(button => button.textContent.trim() === 'Add material' && !button.disabled && button.checkVisibility());
+    if (!submit) throw Error('Add material button unavailable in the open dialog');
+    submit.click();`);
   await browser.click(save);
   await browser.wait(`const view=await (await fetch('/api/foundation/view?view=requests')).json();return JSON.stringify(view).includes('Cement') && document.querySelector('.request-steps [aria-current=step]')?.textContent.includes('Materials')`);
   await login(second, staff[1]);

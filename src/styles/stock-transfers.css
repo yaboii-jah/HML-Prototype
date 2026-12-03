@@ -87,22 +87,392 @@
 .transfer-upload .qa-file-upload{margin:0;min-width:0}
 .transfer-documents .qa-upload-status{font-size:12px}
 .stock-transfer-detail .transfer-actions .button{min-height:40px}
-.transfer-trip-panel>.table-scroll{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;margin-bottom:16px}
-.transfer-trip-panel table{width:100%;min-width:660px;border-collapse:collapse}
-.transfer-trip-panel th,.transfer-trip-panel td{padding:8px 12px;text-align:right;font-variant-numeric:tabular-nums}
-.transfer-trip-panel th:first-child{text-align:left}
-.transfer-trip-panel thead{border-bottom:1px solid var(--line)}
-.transfer-trip-panel .transfer-trip{padding-top:16px;margin-top:16px;border-top:1px solid var(--line)}
-.transfer-trip-heading{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
-.transfer-trip-heading h3{margin:0}
-.transfer-trip-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px 20px;margin:12px 0}
-.transfer-trip-facts dt{font-weight:600}
-.transfer-trip-facts dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
-.transfer-trip-load{padding-inline-start:20px}
-.transfer-trip-editor{max-width:840px;margin:16px 0}
-.transfer-trip-history{margin-top:16px}
-.transfer-trip-history summary{cursor:pointer}
-.transfer-trip-history li+li{margin-top:8px}
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V4 */
+.transfer-trip-panel {
+  container-type: inline-size;
+}
+.stock-transfer-detail .transfer-note {
+  @apply mt-2 mb-4;
+}
+.transfer-trips-heading {
+  @apply mb-4;
+}
+.stock-transfer-detail .transfer-trips-heading h2 {
+  @apply m-0;
+}
+.transfer-trip-actions, .transfer-evidence-actions {
+  @apply flex min-w-0 flex-wrap items-center gap-2;
+}
+.transfer-trip-actions:empty {
+  @apply hidden;
+}
+.transfer-booking-actions {
+  @apply mt-4 justify-end;
+}
+.transfer-capacity-table {
+  @apply hidden rounded-lg border border-(--line);
+}
+.transfer-capacity-table table {
+  @apply w-full table-fixed border-collapse text-left;
+}
+.transfer-capacity-table th, .transfer-capacity-table td {
+  @apply px-3 py-2.5 text-right tabular-nums whitespace-normal wrap-anywhere;
+}
+.transfer-capacity-table th:first-child {
+  @apply w-[30%] text-left;
+}
+.transfer-capacity-table thead {
+  @apply border-b border-(--line) bg-(--paper);
+}
+.transfer-capacity-table tbody tr + tr {
+  @apply border-t border-(--line);
+}
+.transfer-capacity-table small, .transfer-capacity-rows small {
+  @apply block text-(--muted) font-normal;
+}
+.transfer-capacity-rows {
+  @apply m-0 list-none rounded-lg border border-(--line) p-0;
+}
+.transfer-capacity-rows li {
+  @apply p-3 wrap-anywhere;
+}
+.transfer-capacity-rows li + li {
+  @apply border-t border-(--line);
+}
+.transfer-capacity-rows dl {
+  @apply mt-2 mb-0 grid grid-cols-2 gap-x-3 gap-y-1;
+}
+.transfer-capacity-rows dl div {
+  @apply flex min-w-0 items-baseline justify-between gap-1.5;
+}
+.transfer-capacity-rows dt {
+  @apply text-xs text-(--muted);
+}
+.transfer-capacity-rows dd {
+  @apply m-0 font-semibold tabular-nums;
+}
+@container (min-width: 42rem) {
+  .transfer-capacity-table { @apply block; }
+  .transfer-capacity-rows { @apply hidden; }
+}
+.transfer-trip-list {
+  @apply mt-5 rounded-lg border border-(--line);
+}
+.transfer-trip-list:empty {
+  @apply hidden;
+}
+.transfer-trip-panel .transfer-trip {
+  @apply min-w-0 p-3 wrap-anywhere;
+}
+.transfer-trip-list > .transfer-trip + .transfer-trip {
+  @apply border-t border-(--line);
+}
+.transfer-trip-summary {
+  @apply grid gap-x-4 gap-y-2;
+}
+@container (min-width: 54rem) {
+  .transfer-trip-summary { grid-template-columns: minmax(0,1fr) auto; }
+}
+.transfer-trip-heading {
+  @apply flex flex-wrap items-center gap-x-3 gap-y-1;
+}
+.transfer-trip-heading h3 {
+  @apply m-0 text-base;
+}
+.transfer-trip-route {
+  @apply mt-1 mb-0 text-sm text-(--muted);
+}
+.transfer-trip-link {
+  @apply min-h-8 cursor-pointer border-0 bg-transparent p-0 text-left font-bold text-(--brand) underline underline-offset-2;
+}
+.transfer-trip-meta {
+  @apply mb-0 mt-1 text-sm text-(--muted);
+}
+.trip-menu-trigger {
+  @apply min-w-11 text-lg;
+}
+.row-action-menu.trip-action-menu {
+  @apply w-44 p-1;
+}
+.trip-action-menu > button {
+  @apply block w-full cursor-pointer rounded-md border-0 bg-transparent px-3 text-left text-sm text-(--ink);
+}
+.trip-action-menu > button:is(:hover,:focus-visible) {
+  @apply bg-(--paper);
+}
+.trip-action-menu > .trip-menu-danger {
+  color: var(--bad);
+}
+.trip-action-menu > button:disabled {
+  @apply cursor-default opacity-50;
+}
+.record-dialog:has(.transfer-details-content) {
+  width: min(46rem, calc(100% - 1.5rem));
+}
+.transfer-details-content, .transfer-details-content section {
+  @apply min-w-0 wrap-anywhere;
+}
+.record-dialog:has(.transfer-details-content) .record-dialog-title-group {
+  @apply flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2;
+}
+.record-dialog:has(.transfer-details-content) .record-modal-close {
+  @apply min-h-11 min-w-11 shrink-0;
+}
+.transfer-details-content h3 {
+  @apply mb-2 mt-5 text-base;
+}
+.transfer-details-content section > h3:first-child {
+  @apply mt-0;
+}
+.transfer-route-panel {
+  @apply rounded-lg border border-(--line) bg-(--paper) p-4;
+}
+.transfer-route-panel .transfer-route-stops,
+.transfer-route-panel .transfer-route-timing {
+  @apply m-0;
+}
+.transfer-route-panel .transfer-route-stops {
+  grid-template-columns: minmax(0,1fr);
+}
+.transfer-route-stops dd > span {
+  @apply font-semibold;
+}
+.transfer-trip-facts dd > small {
+  @apply block text-sm text-(--muted);
+}
+.transfer-route-panel .transfer-route-timing {
+  @apply mt-3 border-t border-(--line) pt-3 text-sm;
+}
+@media (min-width: 40rem) {
+  .transfer-route-panel .transfer-route-stops {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    column-gap: 2.75rem;
+  }
+  .transfer-route-stops > div:first-child {
+    @apply relative;
+  }
+  .transfer-route-stops > div:first-child::after {
+    content: "\2192";
+    @apply absolute top-4 text-(--muted);
+    inset-inline-end: -1.875rem;
+  }
+}
+@media (max-width: 39.99rem) {
+  .transfer-route-stops > div + div {
+    @apply border-t border-(--line) pt-3;
+  }
+}
+.transfer-modal-load {
+  @apply m-0 divide-y divide-(--line) border-y border-(--line) p-0;
+}
+.transfer-modal-load li {
+  @apply flex justify-between gap-3 px-3 py-2;
+}
+.transfer-modal-load strong {
+  @apply shrink-0;
+}
+.transfer-route-panel + .transfer-trip-facts:empty { display: none; }
+.transfer-trip-facts {
+  @apply my-3 grid gap-x-4 gap-y-3;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));
+}
+.transfer-trip-facts dt {
+  @apply text-xs font-semibold text-(--muted);
+}
+.transfer-trip-facts dd {
+  @apply m-0 wrap-anywhere whitespace-pre-line;
+}
+.transfer-trip-load {
+  @apply ps-5;
+}
+.transfer-trip-history {
+  @apply mt-4 border-t border-(--line) pt-4;
+}
+.transfer-trip-history summary {
+  @apply cursor-pointer;
+}
+.transfer-saved-trip > summary {
+  @apply mt-1 flex min-h-8 list-none items-center gap-1 text-xs font-semibold text-(--brand);
+}
+.transfer-saved-trip > summary::-webkit-details-marker {
+  display: none;
+}
+.transfer-saved-trip .transfer-trip-load li {
+  @apply p-0;
+}
+.transfer-saved-trip .transfer-trip-load li::before,
+.transfer-saved-trip .transfer-trip-load li::after {
+  @apply hidden;
+}
+.transfer-trip-details {
+  @apply mt-3 border-t border-(--line) pt-2;
+}
+.record-dialog:has(.transfer-dialog-form) {
+  width:min(740px,calc(100vw - 24px));
+  max-width:calc(100vw - 24px);
+  max-height:calc(100dvh - 24px);
+}
+.transfer-dialog-form {
+  @apply m-0 min-w-0;
+}
+.transfer-dialog-fields, .transfer-count-editor {
+  @apply m-0 min-w-0 border-0 p-0;
+}
+.transfer-dialog-fields {
+  @apply grid gap-4;
+}
+.transfer-dialog-fields h3, .transfer-receipt h4 {
+  @apply m-0 text-sm;
+}
+.transfer-dialog-fields .field {
+  @apply m-0 min-w-0 wrap-anywhere;
+}
+.transfer-dialog-fields :is(input:not([type=checkbox]),select,textarea) {
+  @apply w-full min-w-0;
+}
+.transfer-dialog-fields textarea {
+  @apply min-h-14;
+}
+.transfer-dialog-fields .form-grid, .transfer-schedule-fields, .transfer-load-editor, .transfer-count-fields {
+  @apply grid min-w-0 grid-cols-1 gap-3;
+}
+.transfer-load-editor {
+  @apply rounded-lg border border-(--line) bg-(--paper) p-3;
+}
+.transfer-count-editor {
+  @apply rounded-lg border border-(--line) p-3;
+}
+.transfer-count-editor legend {
+  @apply max-w-full px-1 font-semibold wrap-anywhere;
+}
+.transfer-count-editor > p {
+  @apply mt-0 mb-2 text-xs text-(--muted);
+}
+.transfer-count-editor > .field, .transfer-count-editor > .field-error {
+  @apply mt-2 mb-0;
+}
+.transfer-confirmation {
+  @apply flex min-h-8 items-center gap-2;
+}
+.transfer-confirmation input {
+  @apply m-0 min-h-0 size-4 shrink-0;
+}
+.transfer-dialog-footer {
+  @apply grid flex-none gap-2 border-t border-(--line) pt-3;
+}
+.transfer-form-feedback {
+  @apply m-0 text-sm wrap-anywhere;
+}
+.transfer-dialog-actions {
+  @apply flex flex-wrap justify-end gap-2;
+}
+.transfer-dialog-extra:empty {
+  @apply hidden;
+}
+.transfer-dialog-actions .button, .transfer-trip-actions .button, .transfer-evidence-actions .button {
+  @apply min-h-11;
+}
+@media (min-width:375px) {
+  .transfer-count-fields { @apply grid-cols-3; }
+}
+@media (min-width:600px) {
+  .transfer-dialog-fields .form-grid, .transfer-schedule-fields, .transfer-load-editor {
+    @apply grid-cols-2;
+  }
+}
+.transfer-receipt {
+  @apply mt-3 grid min-w-0 gap-3 border-t border-(--line) pt-3;
+}
+.transfer-receipt h4 small {
+  @apply ml-1 font-normal text-(--muted);
+}
+.transfer-receipt-counts p, .transfer-receipt-counts ul {
+  @apply my-1;
+}
+.transfer-receipt-materials {
+  @apply grid list-none gap-2 p-0;
+}
+.transfer-receipt-materials li {
+  @apply rounded-lg border border-(--line) bg-(--paper) p-3;
+}
+.transfer-receipt-materials dl {
+  @apply mt-1 mb-0 grid grid-cols-3 gap-2;
+}
+.transfer-receipt-materials dt {
+  @apply text-xs text-(--muted);
+}
+.transfer-receipt-materials dd {
+  @apply m-0 font-semibold tabular-nums;
+}
+.transfer-post-section {
+  @apply grid justify-items-start gap-2 border-t border-(--line) pt-3;
+}
+.transfer-post-section p {
+  @apply m-0;
+}
+.transfer-confirmation-copy {
+  @apply m-0 text-(--muted);
+}
+.transfer-effect {
+  @apply grid min-w-0 gap-2 rounded-lg border border-(--line) bg-(--paper) p-3;
+}
+.transfer-effect :is(dl,ul) {
+  @apply m-0 grid list-none gap-2 p-0;
+}
+.transfer-effect :is(dl > div, li) {
+  @apply flex min-w-0 flex-wrap justify-between gap-x-4 gap-y-1 wrap-anywhere;
+}
+.transfer-effect dd {
+  @apply m-0 font-semibold tabular-nums;
+}
+.transfer-effect li span {
+  @apply text-(--muted);
+}
+.transfer-evidence-upload {
+  @apply grid min-w-0 gap-3;
+}
+.transfer-evidence-upload > .field {
+  @apply max-w-80;
+}
+.transfer-receipt-evidence .mrf-file-feedback p {
+  @apply m-0;
+}
+.transfer-receipt-evidence {
+  @apply grid min-w-0 justify-items-start gap-3 border-t border-(--line) pt-3;
+}
+.transfer-evidence-upload, .transfer-evidence-list {
+  @apply w-full;
+}
+.transfer-evidence-group {
+  @apply min-w-0 w-full;
+}
+.transfer-evidence-group h5 {
+  @apply m-0 mb-2 text-xs text-(--muted);
+}
+.transfer-evidence-list, .transfer-upload-queue {
+  @apply m-0 grid list-none gap-2 p-0;
+}
+.transfer-evidence-list li, .transfer-upload-queue li {
+  @apply min-w-0;
+}
+.transfer-evidence-upload .field {
+  @apply m-0;
+}
+.transfer-evidence-upload progress {
+  @apply block w-full;
+}
+.transfer-file-picker {
+  @apply relative min-h-11 w-fit max-w-full cursor-pointer;
+}
+.transfer-file-picker:focus-within {
+  @apply outline-2 outline-offset-2 outline-(--brand);
+}
+.transfer-file-picker:has(input:disabled) {
+  @apply cursor-default opacity-60;
+}
+.transfer-file-picker input {
+  @apply absolute inset-0 size-full cursor-pointer opacity-0;
+}
 @media(max-width:768px){
   .stock-transfer-detail .form-grid{grid-template-columns:minmax(0,1fr)}
   .transfer-document-row.qa-document-record{align-items:stretch}
@@ -238,3 +608,8 @@
 @media (max-width: 480px) {
   .live-transfer-route { @apply grid-cols-1; }
 }
+
+.transfer-action-summary {
+  background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-md);padding:14px;
+}
+.transfer-modal-load strong,.transfer-effect dd { font-variant-numeric:tabular-nums }

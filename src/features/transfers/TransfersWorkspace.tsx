@@ -16,6 +16,7 @@ import { compare, decimal } from '@/src/domain/quotations/decimal';
 import type { TransferTripCommand } from '@/src/domain/transfers/trips';
 import type { TransferReceiptCommand } from '@/src/domain/transfers/receipts';
 import { TransferTrips } from './TransferTrips';
+import { TransferActionFeedback, type EvidenceQueue } from './TransferActionModal';
 
 type SavedCommand = TransferCommand|TransferTripCommand|TransferReceiptCommand;
 type WithoutRequest<C> = C extends SavedCommand ? Omit<C,'requestId'> : never;
@@ -217,6 +218,8 @@ export function TransfersWorkspace({ initial,recordId,sourcingPage=false,lifecyc
   const selected=view.records.find(r=>r.id===recordId);
   const [busy,setBusy]=useState(false), [uncertain,setUncertain]=useState(false), [message,setMessage]=useState('');
   const [formVersion,setFormVersion]=useState(0);
+  const [tripView,setTripView]=useState<{ id:string; tab:number; opener?:string } | null>(null);
+  const [queues,setQueues]=useState<Record<string,EvidenceQueue|null>>({});
   const [sent,setSent]=useState<{ sourceId:string; expectedDemand:string }|null>(null);
   const [sourcingError,setSourcingError]=useState('');
   const pending=useRef<SavedCommand|null>(null), running=useRef(false);
@@ -235,7 +238,20 @@ export function TransfersWorkspace({ initial,recordId,sourcingPage=false,lifecyc
       setUncertain(!!result.uncertain);
       if (!result.uncertain) pending.current=null;
       if (result.ok && command.type==='submit') setSent({ sourceId:command.sourceId,expectedDemand:command.expectedDemand });
-      else if (result.ok) setFormVersion(version=>version+1);
+      else if (result.ok) {
+        const modalOpen=!!document.querySelector('dialog[open] .transfer-dialog-form');
+        if (command.type==='receiveTrip') {
+          setTripView({ id:command.tripId,tab:1,opener:`trip-receipt-${command.tripId}` });
+        }
+        setFormVersion(version=>version+1);
+        if (modalOpen && !tripView && command.type!=='receiveTrip') {
+          const tripId='tripId' in command ? command.tripId : undefined;
+          requestAnimationFrame(()=>{
+            const trip=tripId?document.getElementById(`transfer-trip-${tripId}`)?.querySelector<HTMLButtonElement>('h3 button'):null;
+            (trip??document.getElementById('transfer-trips-heading'))?.focus({ preventScroll:true });
+          });
+        }
+      }
     } catch {
       setUncertain(true);
       setMessage('The response was interrupted. Use Check saved outcome before another action.');
@@ -261,7 +277,12 @@ export function TransfersWorkspace({ initial,recordId,sourcingPage=false,lifecyc
       <Link className="back-link" href={`/requests/${view.sourcing.requestId}/purchasing`}>Back to purchasing</Link>
       <StockSourcingPlanner key={view.sourcing.requestId} sourcing={view.sourcing} lifecycle={lifecycle} busy={busy||uncertain} uncertain={uncertain} sent={sent} error={sourcingError} send={perform} />
     </section>}
-    {selected&&<TransferDetail key={formVersion} record={selected} busy={busy||uncertain} send={perform} refresh={live.refresh} />}
+    {selected&&<TransferActionFeedback.Provider value={{
+      saving:busy,uncertain,message,recover:()=>void perform(),tripView,setTripView,queues,
+      setQueue:(id,update)=>setQueues(value=>({ ...value,[id]:typeof update==='function' ? update(value[id]??null) : update })),
+    }}>
+      <TransferDetail key={formVersion} record={selected} busy={busy||uncertain} send={perform} refresh={live.refresh} />
+    </TransferActionFeedback.Provider>}
     {recordId&&!selected&&<p>This transfer is unavailable for your current access.</p>}
     {!recordId&&<section className="panel"><h2>{sourcingPage ? "Stock requests for this MRF" : "Transfer register"}</h2>
       <RecordList records={view.records} sourcingPage={sourcingPage} /></section>}

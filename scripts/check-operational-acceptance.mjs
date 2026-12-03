@@ -111,12 +111,12 @@ export async function checkOperationalAcceptance({ browser, second, client, sql,
   await network(true);
   await enter(browser, ids[0]);
   await browser.navigate('/stock-transfers/' + transfer.transfer);
-  await browser.wait(`
-    const panel = document.querySelector('.transfer-trip-panel');
-    if (panel?.textContent.includes('Discrepancy explanation')) return true;
-    [...(panel?.querySelectorAll('button') ?? [])].find(button =>
-      !button.disabled && button.textContent.trim() === 'Confirm site receiving')?.click();
-    return false;`);
+  const receivingActions = `#transfer-trip-${onward} .transfer-trip-actions button`;
+  const findReceiving = `const button = [...document.querySelectorAll(${JSON.stringify(receivingActions)})]
+    .find(candidate => candidate.textContent.trim() === 'Confirm site receiving' && !candidate.disabled && candidate.checkVisibility());`;
+  await browser.wait(findReceiving + 'return !!button;');
+  await browser.run(findReceiving + 'button.click();');
+  await browser.wait("return !!document.querySelector('dialog[open] .transfer-count-editor input:not(:disabled)')");
   await field(browser, 'Accepted', '12');
   await click(browser, 'Save receiving');
   await click(browser, 'Post accepted stock');

@@ -251,7 +251,7 @@ export function MrfDocumentPanel({ mrfId, editable: permitted, archiveManager = 
     {uncertain && <button type="button" className="button secondary" disabled={busy} onClick={() => void action(command.current ?? {})}>Retry same file action</button>}
     {(error || readError) && <button type="button" className="button secondary" disabled={busy} onClick={() => { command.current = null; setUncertain(false); void load(); }}>Review current file status</button>}
     {children}
-    <RecordModal open={Boolean(preview && previewAvailable)} title={preview?.title ?? "PDF preview"} onClose={closePreview}>
+    <RecordModal iconOnlyClose open={Boolean(preview && previewAvailable)} title={preview?.title ?? "PDF preview"} onClose={closePreview}>
       {preview && previewAvailable && <>
         <div className="mrf-pdf-preview">
           <PdfDocumentViewer key={`${preview.id}:${previewAttempt}`} compact fileName={preview.title}
@@ -259,8 +259,8 @@ export function MrfDocumentPanel({ mrfId, editable: permitted, archiveManager = 
             onUnavailable={gallery ? galleryPreviewUnavailable : closePreview}
             onRetry={() => setPreviewAttempt(attempt => attempt + 1)}/>
         </div>
-        <div className="form-actions">
-          <a download href={`/api/mrf-documents/files/${preview.id}?download=1`}>Download this PDF</a>
+        <div className="mrf-dialog-footer">
+          <a className="button secondary" download href={`/api/mrf-documents/files/${preview.id}?download=1`}>Download this PDF</a>
         </div>
       </>}
     </RecordModal>

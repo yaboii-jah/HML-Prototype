@@ -15,9 +15,19 @@ export function transferBrowserTools(client) {
     return identity;
   }
   const click=async (page,label) => {
-    const expression=`const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(label)}&&!b.disabled);`;
+    const expression=`const scope=document.querySelector('dialog[open]')??document; const b=[...scope.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(label)}&&!b.disabled&&b.checkVisibility());`;
     await page.wait(expression+'return !!b;');
     await page.run(expression+'b.click();');
+  };
+  const tripAction=async (page,route,label,{menu=false}={})=>{
+    const row=`.transfer-trip[data-transfer-route="${route}"]`;
+    const find=(value)=>`const button=[...(document.querySelector(${JSON.stringify(row)})?.querySelectorAll('button')??[])].find(button=>(button.getAttribute('aria-label')??button.textContent.trim())===${JSON.stringify(value)}&&!button.disabled&&button.checkVisibility());`;
+    if (menu) {
+      await page.wait(find('More actions')+'return !!button;');
+      await page.run(find('More actions')+'button.click();');
+    }
+    await page.wait(find(label)+'return !!button;');
+    await page.run(find(label)+'button.click();');
   };
   const field=(page,label,value,index=0)=>page.run(`
     const field=[...document.querySelectorAll('label.field')].filter(l=>l.querySelector('span')?.textContent===${JSON.stringify(label)})[${index}];
@@ -25,7 +35,7 @@ export function transferBrowserTools(client) {
     const type=input instanceof HTMLSelectElement?HTMLSelectElement.prototype:input instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(type,'value').set.call(input,${JSON.stringify(value)});
     input.dispatchEvent(new Event(input instanceof HTMLSelectElement?'change':'input',{bubbles:true}));`);
-  return { staff,click,field };
+  return { staff,click,field,tripAction };
 }
 
 export async function checkTransferApproval({ browser,second,client,sql,login,logout }) {

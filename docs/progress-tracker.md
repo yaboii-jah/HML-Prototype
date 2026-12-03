@@ -10,7 +10,7 @@
 ## Current Goal
 
 - The tracker now owns the planned unit sequence. The completed Step 4 guide is retired. The [architecture](architecture.md#operational-migration-contracts) and [completion evidence](#completed) retain its durable requirements and outcomes.
-- Step 6 revisits the workspace process by process in the [Step 6 walkthrough guide](step-6-walkthrough.md). [Step 6.4](#step-64-manual-sign-off) passed user review and hosted verification. Step 6.5 starts after [PR #68](https://github.com/yaboii-jah/HML-Prototype/pull/68) merges.
+- Step 6 revisits the workspace process by process in the [Step 6 walkthrough guide](step-6-walkthrough.md). [Step 6.4](#step-64-manual-sign-off) passed user review and hosted verification and merged in [PR #68](https://github.com/yaboii-jah/HML-Prototype/pull/68). [Step 6.5](#step-65-manual-sign-off) passed manual review on 2026-12-04. The closeout is scoped to the feature branch.
 
 ## Step 6.1 manual sign-off
 
@@ -37,6 +37,17 @@
 - The planner, review dialog, registers and filters, detail, and history use Tailwind v4 and shared tokens. Scoped CSS handles sticky table geometry and error popover placement. Review feedback added the borderless error trigger, compact split controls and suitability field, and long-name table wrapping. MRF review, transfer, trip, delivery, purchasing, and payment histories show three recent events with older entries expandable.
 - Standard local verification passed with 505 tests and a production build. The public browser suite passed, and isolated Edge checks covered phone and desktop in both themes, including mouse, keyboard and touch. The local gallery in `.verification/step64-review-pack` covers 26 states and labels updated UI fixture captures. Its disposable signed-in walkthrough verified 2.5-bag partial and 3-bag full reservations and recovery after an interrupted response.
 - On 2026-12-03, all four [Verify jobs](https://github.com/yaboii-jah/HML-Prototype/actions/runs/47004335642) and [Database foundation](https://github.com/yaboii-jah/HML-Prototype/actions/runs/47004335725/attempts/2) passed at `b23af47`. The database retry passed the signed-in transfer approval and trip checks after the first attempt stopped at a stale MRF preview.
+
+## Step 6.5 manual sign-off
+
+- On 2026-12-03, the signed-in baseline passed on staging merge `d4cf7b9` using disposable local Supabase and fake Drive. The direct route booked, revised, departed, received, and posted 4.125 bags exactly once and released the undispatched balance. The warehouse route received 5.5 of 6 bags, forwarded 4 without another source debit, retained 1.5 in custody and posted 3.8 at site. A recount preserved the prior version, and shortages reopened 0.7 bags of demand. Interrupted departure and posting recovered their saved outcomes. Accounting requested, reviewed and approved replacement evidence, and an unrelated Site account was denied file access.
+- The baseline gallery in `.verification/step65-review-pack` has 31 checkpoints and 124 captures at 375 and 1440 px in both themes. It showed receipt validation below the form actions and a replacement control separated from its filename on desktop.
+
+- The Step 6.5 redesign puts scheduling below the capacity summary and groups newest-first trips with expandable details and an MRF-style history timeline. Scheduling, departure, receiving, balance cancellation and stock posting use the shared record dialog. Cancellation and posting show exact quantities before confirmation. Receipt evidence reuses the MRF dropzone and file rows, with an explicit upload step and separate archive and Accounting review statuses.
+- On 2026-12-03, the updated [local review gallery](../.verification/step65-followup-review-pack/index.html) covered 35 signed-in checkpoints and six widths from 320 to 1440 px in both themes. Both routes and the maintained transfer browser suite passed against disposable Supabase and fake Drive, including direct receipt archive success, deliberate archive failure and retry, interrupted saves, and Accounting approval after evidence replacement. MRF picker regression checks passed. Standard verification passed with 505 tests and the production build, and the public browser suite passed.
+- The compact trip row opens a Details dialog from the trip ID, with a Receipt tab for counts, posting, and evidence. The dialog groups pickup, drop-off, and timing in a responsive route panel, aligns load quantities, and keeps the status and close control in the header. The transfer-specific actions menu stacks secondary actions. The existing gallery documents the previous layout.
+- On 2026-12-04, polished the Step 6.1–6.5 workflow dialogs. Material editing and read-only review group core fields, PDF viewers use a compact close control, and stock selection emphasizes source and remaining demand. The [local dialog gallery](../.verification/workflow-modal-screenshots/index.html) contains 82 isolated browser captures of 21 states at 375 and 1440 px in both themes. The user confirmed they tested and approved Step 6.5 on 2026-12-04.
+- Final local verification passed on `feat/step-6-5-transfer-receiving` with 505 tests, TypeScript, the production build, and the public browser suite. Hosted verification is outside this feature-branch closeout.
 
 ## In Progress
 
