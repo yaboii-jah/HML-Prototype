@@ -18,7 +18,7 @@ For a proposed migration, define the new workflow and how existing records, in-f
 
 ## Stock-transfer branch
 
-- [ ] **6.4 Source stock from another project** — Procurement → requesting and source Site Personnel. **Check site stock** (`/stock-transfers/source/[id]`) → **Stock transfers** (`/stock-transfers`) → **Transfer detail** (`/stock-transfers/[id]`). Review matching, suitability, and release.
+- [x] **6.4 Source stock from another project** — Procurement → requesting and source Site Personnel. **Check site stock** (`/stock-transfers/source/[id]`) → **Stock transfers** (`/stock-transfers`) → **Transfer detail** (`/stock-transfers/[id]`). The user signed off on matching, suitability, and release on 2026-12-03. See the [progress tracker](progress-tracker.md#step-64-manual-sign-off).
 - [ ] **6.5 Transfer and receive stock** — Logistics → Procurement for warehouse stops → destination Site Personnel → Accounting. **Transfer detail**. Review trip planning, dispatch, forwarding, receipt, shortages, posting, and evidence review.
 
 ## Purchasing branch

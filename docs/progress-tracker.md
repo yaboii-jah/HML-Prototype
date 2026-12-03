@@ -10,7 +10,7 @@
 ## Current Goal
 
 - The tracker now owns the planned unit sequence. The completed Step 4 guide is retired. The [architecture](architecture.md#operational-migration-contracts) and [completion evidence](#completed) retain its durable requirements and outcomes.
-- Step 6 revisits the workspace process by process in the [Step 6 walkthrough guide](step-6-walkthrough.md). [Step 6.4](#step-64-manual-sign-off) has user approval. Hosted verification is the remaining gate before [PR #68](https://github.com/yaboii-jah/HML-Prototype/pull/68) is ready for review.
+- Step 6 revisits the workspace process by process in the [Step 6 walkthrough guide](step-6-walkthrough.md). [Step 6.4](#step-64-manual-sign-off) passed user review and hosted verification. Step 6.5 starts after [PR #68](https://github.com/yaboii-jah/HML-Prototype/pull/68) merges.
 
 ## Step 6.1 manual sign-off
 
@@ -36,7 +36,7 @@
 - On 2026-12-03, the user confirmed they had reviewed and tested sourcing stock from another project and approved the walkthrough. [PR #68](https://github.com/yaboii-jah/HML-Prototype/pull/68) uses the original prototype’s material-first table, sends one source project per request, retains picks for other projects, and shows remaining demand across the MRF in the review dialog.
 - The planner, review dialog, registers and filters, detail, and history use Tailwind v4 and shared tokens. Scoped CSS handles sticky table geometry and error popover placement. Review feedback added the borderless error trigger, compact split controls and suitability field, and long-name table wrapping. MRF review, transfer, trip, delivery, purchasing, and payment histories show three recent events with older entries expandable.
 - Standard local verification passed with 505 tests and a production build. The public browser suite passed, and isolated Edge checks covered phone and desktop in both themes, including mouse, keyboard and touch. The local gallery in `.verification/step64-review-pack` covers 26 states and labels updated UI fixture captures. Its disposable signed-in walkthrough verified 2.5-bag partial and 3-bag full reservations and recovery after an interrupted response.
-- [Verify](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46928532311) and [Database foundation](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46928533052) passed at `1787572`. The current follow-up still needs both workflows on the PR head, including the updated signed-in transfer approval and trip checks.
+- On 2026-12-03, all four [Verify jobs](https://github.com/yaboii-jah/HML-Prototype/actions/runs/47004335642) and [Database foundation](https://github.com/yaboii-jah/HML-Prototype/actions/runs/47004335725/attempts/2) passed at `b23af47`. The database retry passed the signed-in transfer approval and trip checks after the first attempt stopped at a stale MRF preview.
 
 ## In Progress
 
