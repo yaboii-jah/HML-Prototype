@@ -1,6 +1,6 @@
 # Progress Tracker
 
-**Last reviewed on 2026-12-02.** Start with the current-state sections and consult completed evidence as needed. See the [overview](project-overview.md), [architecture](architecture.md), [checklist](checklist.md) and [workflow rules](ai-workflow-rules.md).
+**Last reviewed on 2026-12-03.** Start with the current-state sections and consult completed evidence as needed. See the [overview](project-overview.md), [architecture](architecture.md), [checklist](checklist.md) and [workflow rules](ai-workflow-rules.md).
 
 ## Current Phase
 
@@ -10,7 +10,7 @@
 ## Current Goal
 
 - The tracker now owns the planned unit sequence. The completed Step 4 guide is retired. The [architecture](architecture.md#operational-migration-contracts) and [completion evidence](#completed) retain its durable requirements and outcomes.
-- Step 6 revisits the workspace process by process in the [Step 6 walkthrough guide](step-6-walkthrough.md). Manual walkthroughs passed through [Step 6.3](#step-63-manual-sign-off), which merged in [PR #67](https://github.com/yaboii-jah/HML-Prototype/pull/67). Step 6.4, sourcing stock from another project, is in progress.
+- Step 6 revisits the workspace process by process in the [Step 6 walkthrough guide](step-6-walkthrough.md). [Step 6.4](#step-64-manual-sign-off) has user approval. Hosted verification is the remaining gate before [PR #68](https://github.com/yaboii-jah/HML-Prototype/pull/68) is ready for review.
 
 ## Step 6.1 manual sign-off
 
@@ -31,9 +31,14 @@
 
 - On 2026-12-03, converted the MRF wizard, request register, review and document layouts, Procurement actions, and Material lifecycle to Tailwind v4 with shared tokens. The shared register, dialog, and tabs use the same styles across routes. Runtime register sizing and PDF geometry retain scoped CSS. Tailwind compilation and isolated Edge checks passed at 375 and 1440 px in both themes, with matching measured MRF geometry and colors and passing stock transfer regressions. Earlier workflow sign-offs stand. The full suite and repeat signed-in walkthrough were deferred.
 
-## In Progress
+## Step 6.4 manual sign-off
 
-- Step 6.4 brings the prototype's material-first stock planner and review dialog to the live sourcing page. Each send targets one source project, and unsent selections for other projects stay in the current page. The production build and isolated desktop and phone Edge checks passed. Signed-in database verification and the manual walkthrough are pending.
+- On 2026-12-03, the user confirmed they had reviewed and tested sourcing stock from another project and approved the walkthrough. [PR #68](https://github.com/yaboii-jah/HML-Prototype/pull/68) uses the original prototype’s material-first table, sends one source project per request, retains picks for other projects, and shows remaining demand across the MRF in the review dialog.
+- The planner, review dialog, registers and filters, detail, and history use Tailwind v4 and shared tokens. Scoped CSS handles sticky table geometry and error popover placement. Review feedback added the borderless error trigger, compact split controls and suitability field, and long-name table wrapping. MRF review, transfer, trip, delivery, purchasing, and payment histories show three recent events with older entries expandable.
+- Standard local verification passed with 505 tests and a production build. The public browser suite passed, and isolated Edge checks covered phone and desktop in both themes, including mouse, keyboard and touch. The local gallery in `.verification/step64-review-pack` covers 26 states and labels updated UI fixture captures. Its disposable signed-in walkthrough verified 2.5-bag partial and 3-bag full reservations and recovery after an interrupted response.
+- [Verify](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46928532311) and [Database foundation](https://github.com/yaboii-jah/HML-Prototype/actions/runs/46928533052) passed at `1787572`. The current follow-up still needs both workflows on the PR head, including the updated signed-in transfer approval and trip checks.
+
+## In Progress
 
 - On 2026-12-02, the authorized staging reset restored `TGC-MRF-0014` to Submitted at version 5 for the Step 6.2 PM walkthrough. Post-reset verification confirmed the original submission and PDF, the retained rejection, and the new review and audit entries.
 

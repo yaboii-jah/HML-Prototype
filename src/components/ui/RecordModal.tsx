@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { CloseButton } from "./CloseButton";
 
-export function RecordModal({ open, title, onClose, children, tabs, returnFocus, initialFocus }: { open: boolean; title: string; onClose: () => void; children: ReactNode; tabs?: ReactNode; returnFocus?: () => HTMLElement | null; initialFocus?: string }) {
+export function RecordModal({ open, title, onClose, children, tabs, footer, closeDisabled, returnFocus, initialFocus }: { open: boolean; title: string; onClose: () => void; children: ReactNode; tabs?: ReactNode; footer?: ReactNode; closeDisabled?: boolean; returnFocus?: () => HTMLElement | null; initialFocus?: string }) {
   const id = useId(), ref = useRef<HTMLDialogElement>(null), invoker = useRef<HTMLElement | null>(null), focusScope = useRef<HTMLElement | null>(null);
   const closeRef = useRef(onClose), returnRef = useRef(returnFocus);
   useEffect(() => { closeRef.current = onClose; returnRef.current = returnFocus; });
@@ -26,7 +26,7 @@ export function RecordModal({ open, title, onClose, children, tabs, returnFocus,
     }
   }, [open, initialFocus]);
   return <dialog ref={ref} className="record-dialog" aria-labelledby={`${id}-title`} onCancel={event => { event.preventDefault(); closeRef.current(); }} onClose={() => closeRef.current()}>
-    <header className="record-dialog-heading"><h2 id={`${id}-title`}>{title}</h2><CloseButton className="record-modal-close" onClick={onClose}/></header>
-    {tabs}<div className="record-dialog-body">{children}</div>
+    <header className="record-dialog-heading"><h2 id={`${id}-title`}>{title}</h2><CloseButton className="record-modal-close" onClick={onClose} disabled={closeDisabled}/></header>
+    {tabs}<div className="record-dialog-body">{children}</div>{footer}
   </dialog>;
 }

@@ -2,6 +2,16 @@
 /* Review focus: wizard navigation, register density and responsive document controls. */
 @reference "tailwindcss";
 
+.earlier-record-history {
+  @apply mt-3 border-t border-(--line) pt-2;
+}
+.earlier-record-history > summary {
+  @apply flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold;
+}
+.earlier-record-history > summary::-webkit-details-marker {
+  display: none;
+}
+
 .mrf-walkthrough {
   @apply min-w-0 w-full;
   @apply wrap-anywhere;
@@ -178,10 +188,6 @@
 
 .mrf-recorded-responsibility .mrf-review-event strong {
   @apply text-(--ink);
-}
-
-.mrf-long-review-history summary .muted {
-  @apply ms-auto font-normal;
 }
 
 .mrf-detail-materials h2 {
@@ -648,6 +654,10 @@ html[data-theme="dark"] .mrf-review-fields dt {
 
 .mrf-review-panel-heading h2 {
   @apply m-0;
+}
+
+.mrf-open-correction + p {
+  @apply mt-3;
 }
 
 .mrf-submitted-project {

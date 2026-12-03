@@ -1,5 +1,6 @@
 "use client";
 
+import { RecentHistory } from "@/src/components/ui/RecentHistory";
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { useRouter } from "next/navigation";
 import { mrfWorkflowAction } from "@/app/(workspace)/requests/actions";
@@ -11,7 +12,6 @@ import type { BrowserAutofill } from "@/src/domain/requests/extraction";
 import type { DocumentsView } from "@/src/domain/requests/documents";
 import { useDocuments, type MrfUploadStatus } from "./MrfDocuments";
 import type { MrfPdfFeedback } from "./MrfPdfPicker";
-import { MrfDisclosureChevron } from "./MrfDisclosureChevron";
 import { MrfTimelineEntry } from "./MrfTimelineEntry";
 
 const reviewEventLabels: Record<string, string> = {
@@ -21,7 +21,6 @@ const reviewEventLabels: Record<string, string> = {
   reject: "Rejected",
   correction_opened: "Correction opened",
 };
-const expandedHistoryLimit = 5;
 
 export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = saved.version, disabled = false, readOnly = false,
   extractionProposalId, browserAutofill, selectedPdfName, prepareAttachment, onExtractionStale, onSubmitted, onPendingChange,
@@ -109,11 +108,13 @@ export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = 
     <InlineError message={error || documentError} />
     {uncertain && <button type="button" className="button secondary" disabled={busy} onClick={() => void run(String(operation.current?.type))}>Retry same MRF action</button>}
   </>;
-  const history = <ol className="mrf-review-timeline" role="list">{saved.history.toReversed().map(event => <MrfTimelineEntry key={event.id}
+  const history = <RecentHistory events={saved.history} date={event => event.createdAt}>{events =>
+    <ol className="mrf-review-timeline" role="list">{events.map(event => <MrfTimelineEntry key={event.id}
     title={reviewEventLabels[event.action] ?? event.action.replaceAll("_", " ")}
     date={event.createdAt} actor={`${event.actorName} · ${event.actorRole}`}>
     {event.reason && <p className="mrf-review-reason">{event.reason}</p>}
-  </MrfTimelineEntry>)}</ol>;
+  </MrfTimelineEntry>)}</ol>}
+  </RecentHistory>;
   if (wizardActions) return <>
     <section className="panel mrf-submit-panel" aria-labelledby="mrf-review-heading">
       <div className="mrf-aligned-row">
@@ -131,10 +132,10 @@ export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = 
       {wizardActions.feedback}
       {recovery}
     </section>
-    {saved.history.length > 0 && <details className="panel mrf-review-history">
-      <summary><MrfDisclosureChevron />Review history</summary>
+    {saved.history.length > 0 && <section className="panel mrf-review-history">
+      <h2>Review history</h2>
       {history}
-    </details>}
+    </section>}
   </>;
   return <section className="panel mrf-review-panel" aria-labelledby="mrf-review-heading">
     <div className="mrf-review-panel-heading">
@@ -157,7 +158,7 @@ export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = 
       <button type="button" className="button secondary" disabled={locked || reason.trim().length < 5} onClick={() => void run("reviewMrf", "return")}>Return for changes</button>
       {!saved.correctionKind && <button type="button" className="button secondary" disabled={locked || reason.trim().length < 5} onClick={() => void run("reviewMrf", "reject")}>Reject MRF</button>}
     </div>}
-    {reopening && <button type="button" className="button secondary" disabled={locked || reason.trim().length < 5} onClick={() => void run("openCorrection")}>Open correction</button>}
+    {reopening && <button type="button" className="button secondary mrf-open-correction" disabled={locked || reason.trim().length < 5} onClick={() => void run("openCorrection")}>Open correction</button>}
     {saved.status === "approved" && <p>{saved.procurementReady ? "Current approved archive complete." : saved.correctionKind ? "Procurement is paused during correction." : "Approval recorded. Procurement waits for the approved PDF pair to finish archiving."}</p>}
     {busy && (!editable || !onFileFeedback) && <div className="mrf-submit-progress">
       {uploadStatus && selectedPdfName && <strong>{selectedPdfName}</strong>}
@@ -169,12 +170,9 @@ export function MrfReview({ saved, role, draft = saved.draft, expectedVersion = 
       {editable && uploadStatus?.phase !== "uploading" && <div className="mrf-progress-wait" aria-hidden="true"><span /></div>}
     </div>}
     {recovery}
-    {saved.history.length > expandedHistoryLimit ? <details className="mrf-detail-review-history mrf-long-review-history">
-      <summary><MrfDisclosureChevron />Review history <span className="muted">{saved.history.length} events</span></summary>
-      {history}
-    </details> : <div className="mrf-detail-review-history">
+    <div className="mrf-detail-review-history">
       <h3>Review history</h3>
       {saved.history.length ? history : <p className="muted">No submissions or review decisions yet.</p>}
-    </div>}
+    </div>
   </section>;
 }

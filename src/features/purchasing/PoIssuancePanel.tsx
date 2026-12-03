@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { issuanceCommandAction } from "@/app/(workspace)/purchase-orders/actions";
 import { useFoundationRealtime } from "@/src/app-state/FoundationRealtime";
 import { Field } from "@/src/components/ui/Primitives";
+import { RecentHistory } from "@/src/components/ui/RecentHistory";
 import { RecordModal } from "@/src/components/ui/RecordModal";
 import { businessDate } from "@/src/domain/business-dates";
 import { paymentIssues } from "@/src/domain/purchasing/accounting";
@@ -129,14 +130,16 @@ export function PoIssuancePanel({ po, view }: { po: PurchasingRecord; view: Purc
       {!!po.blockers.length && <div role="status"><p><strong>Unresolved issuance blockers</strong> — escalate for the later correction workflow. There is no override.</p><ul>{po.blockers.map((problem) => <li key={problem}>{problem}</li>)}</ul></div>}
       {procurement && <button type="button" className="button secondary" disabled={busy} onClick={() => open("correctSent")}>Correct sending details</button>}
     </>}
-    {(issued || state.cancellations.length > 0) && <details><summary>Sending history</summary>
-      {state.cancellations.map((c) => <p key={c.preparationId}>Prepared by {c.preparedBy.name} · {when(c.preparedAt)}. Cancelled as Not sent by {c.actor.name} · {when(c.at)} · {c.reason}</p>)}
-      {issued && <><h4>Original sending declaration</h4><SendingFacts details={issued.originalDetails} />
+    {(issued || state.cancellations.length > 0) && <section><h3>Sending history</h3>
+      <RecentHistory date={event => event.at} events={[
+        ...state.cancellations.map(c => ({ at: c.at, content: <p key={c.preparationId}>Prepared by {c.preparedBy.name} · {when(c.preparedAt)}. Cancelled as Not sent by {c.actor.name} · {when(c.at)} · {c.reason}</p> })),
+        ...(issued ? [{ at: issued.at, content: <div key="original"><h4>Original sending declaration</h4><SendingFacts details={issued.originalDetails} />
         <p>{issued.actor.name} · recorded {when(issued.at)}</p>
         {!!issued.blockersAtRecording.length && <p>Blockers when recorded: {issued.blockersAtRecording.join("; ")}</p>}
-      </>}
-      {state.corrections.map((c) => <div key={c.id}><h4>Sending correction {c.version}</h4><p>{c.actor.name} · {when(c.at)} · {c.reason}</p><SendingFacts details={c.details} /></div>)}
-    </details>}
+        </div> }] : []),
+        ...state.corrections.map(c => ({ at: c.at, content: <div key={c.id}><h4>Sending correction {c.version}</h4><p>{c.actor.name} · {when(c.at)} · {c.reason}</p><SendingFacts details={c.details} /></div> })),
+      ]}>{events => events.map(event => event.content)}</RecentHistory>
+    </section>}
     <RecordModal open={!!pending} title={pending ? labels[pending.input.type] : "Supplier issuance"} onClose={() => { if (!busy && !uncertain) setPending(null); }}>
       {pending && <>
         <p><strong>{po.ref}</strong> · {po.body.fields.vendorName}</p>

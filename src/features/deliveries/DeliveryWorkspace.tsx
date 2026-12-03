@@ -1,5 +1,6 @@
 'use client';
 
+import { RecentHistory } from "@/src/components/ui/RecentHistory";
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -125,8 +126,12 @@ export function DeliveryWorkspace({ initial, deliveryId, create = false, source 
       <DeliveryReceiving delivery={saved} order={order} role={view.role} disabled={disabled||!!editor||!!decision}
         conflict={conflict} clearConflict={() => setConflict(false)} refresh={live.refresh}
         perform={command => perform({ ...command, deliveryId:saved.id, poId:saved.poId })} />
-      <section className="panel"><h2>Retained history</h2><ol>{saved.history.map((e,i) => <li key={i}><strong>{e.action}</strong> · {e.actorName} · {when(e.at)}{e.reason && <p>{e.reason}</p>}<details><summary>Saved details</summary><p>{e.snapshot.plan.plannedDate} {e.snapshot.plan.plannedTime} · {e.snapshot.plan.pickup} → {e.snapshot.plan.destination}, {e.snapshot.plan.address}</p><p>{e.snapshot.plan.note}</p><ul>{e.snapshot.plan.lines.map(l => <li key={l.lineId}>{order.lines.find(x => x.id === l.lineId)?.description}: {l.quantity}</li>)}</ul>{e.snapshot.receipt && <><p>Receipt version {e.snapshot.receipt.revision}, arrived {when(e.snapshot.receipt.arrivalAt)}</p>
-        <ul>{e.snapshot.receipt.lines.map(line => <li key={line.lineId}>{line.description}: {line.accepted} accepted, {line.missing} missing, {line.rejected} rejected {line.unit}</li>)}</ul></>}{e.snapshot.departure && <p>{when(e.snapshot.departure.at)} · {[e.snapshot.departure.carrier,e.snapshot.departure.driver,e.snapshot.departure.vehicle,e.snapshot.departure.reference,e.snapshot.departure.note].filter(Boolean).join(' · ')}</p>}</details></li>)}</ol></section>
+      <section className="panel"><h2>Retained history</h2>
+        <RecentHistory events={saved.history} date={event => event.at}>{events =>
+          <ol>{events.map((e,i) => <li key={`${e.at}-${e.action}-${i}`}><strong>{e.action}</strong> · {e.actorName} · {when(e.at)}{e.reason && <p>{e.reason}</p>}<details><summary>Saved details</summary><p>{e.snapshot.plan.plannedDate} {e.snapshot.plan.plannedTime} · {e.snapshot.plan.pickup} → {e.snapshot.plan.destination}, {e.snapshot.plan.address}</p><p>{e.snapshot.plan.note}</p><ul>{e.snapshot.plan.lines.map(l => <li key={l.lineId}>{order.lines.find(x => x.id === l.lineId)?.description}: {l.quantity}</li>)}</ul>{e.snapshot.receipt && <><p>Receipt version {e.snapshot.receipt.revision}, arrived {when(e.snapshot.receipt.arrivalAt)}</p>
+        <ul>{e.snapshot.receipt.lines.map(line => <li key={line.lineId}>{line.description}: {line.accepted} accepted, {line.missing} missing, {line.rejected} rejected {line.unit}</li>)}</ul></>}{e.snapshot.departure && <p>{when(e.snapshot.departure.at)} · {[e.snapshot.departure.carrier,e.snapshot.departure.driver,e.snapshot.departure.vehicle,e.snapshot.departure.reference,e.snapshot.departure.note].filter(Boolean).join(' · ')}</p>}</details></li>)}</ol>}
+        </RecentHistory>
+      </section>
     </>}
     {logistics && editor && editingOrder && (!editor.forwardFrom || forwardingParent) && <form className="panel delivery-form" onSubmit={e => { e.preventDefault(); const reason = String(new FormData(e.currentTarget).get('reason') ?? ''); void perform({ type:editor.forwardFrom ? 'scheduleForward' : create ? 'schedule' : 'revise', parentDeliveryId:editor.forwardFrom, deliveryId:editor.id || crypto.randomUUID(), poId:editor.poId, expectedVersion:editor.version, reason, plan:editor.plan }); }}>
       <h2>{editor.forwardFrom ? 'Plan the onward load' : create ? 'Plan the load' : 'Revise the saved load'}</h2><p>{editingOrder.ref} · {editingOrder.project}. Site destinations must remain within this project.</p>

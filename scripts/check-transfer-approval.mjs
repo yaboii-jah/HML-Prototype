@@ -58,12 +58,14 @@ export async function checkTransferApproval({ browser,second,client,sql,login,lo
   await stock(fixture.direct);
   await browser.fill(quantityAt(1),'11');
   await click(browser,'Review selections');
-  await browser.wait("return document.querySelector('.live-stock-sourcing [role=alert]')?.textContent.includes('exceed available stock')");
+  await browser.wait("const field=document.querySelector('.live-stock-sourcing [aria-invalid=true]'); return !!field && !!document.getElementById(field.getAttribute('aria-describedby'))?.textContent.includes('exceed available stock');");
+  await browser.run("document.querySelector('.stock-field-issue').click();");
+  await browser.wait("return !!document.querySelector('.stock-field-message:popover-open');");
   await browser.fill(quantityAt(1),'4');
-  await click(browser,'Add another selection');
+  await click(browser,'Split quantity');
   await stock(fixture.alternative,1);
   await browser.fill(quantityAt(2),'5');
-  await field(browser,'Why this stock may meet the same specifications','Verified equivalent grade');
+  await browser.fill('.stock-explanation textarea','Verified equivalent grade');
   await click(browser,'Review selections');
   await browser.wait("return document.querySelector('dialog[open]')?.textContent.includes('Estimated remaining demand after this send')");
   await browser.click('dialog[open] input[type=checkbox]');

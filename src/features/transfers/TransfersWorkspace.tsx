@@ -1,8 +1,12 @@
 'use client';
 
+import { RecentHistory } from "@/src/components/ui/RecentHistory";
 import Link from 'next/link';
 import { useRef, useState } from 'react';
-import { Badge, Field, PageHeader } from '@/src/components/ui/Primitives';
+import { Register } from '@/src/components/ui/Register';
+import { MrfTimelineEntry } from '@/src/features/requests/MrfTimelineEntry';
+import { MrfDisclosureChevron } from '@/src/features/requests/MrfDisclosureChevron';
+import { Badge, Field, PageHeader, RecordHeader } from '@/src/components/ui/Primitives';
 import { useFoundationRealtime } from '@/src/app-state/FoundationRealtime';
 import { transferCommandAction } from '@/app/(workspace)/stock-transfers/actions';
 import type { TransferCommand, TransferRecord, TransferStatus, TransferView } from '@/src/domain/transfers/contracts';
@@ -29,23 +33,99 @@ const actions:Record<string,string> = {
   approveRelease:'Source release approved', reject:'Rejected', cancel:'Cancelled',
   cancelRemaining:'Undispatched balance cancelled',
 };
-const when = (value:string) => new Date(value).toLocaleString('en-PH',{ timeZone:'Asia/Manila' });
 const statusLabel = (record:TransferRecord) => record.status==='approved'&&record.tripTotals.some(line=>/[1-9]/.test(line.booked)||/[1-9]/.test(line.schedulable))
   ? 'Approved · stock reserved' : labels[record.status];
 
-function RecordList({ records }: { records:TransferRecord[] }) {
-  if (!records.length) return <p>No transfers or suitability reviews are available for this view.</p>;
-  return <div className="table-scroll"><table className="data-table">
-    <thead><tr><th>Record</th><th>Source</th><th>Destination</th><th>Status</th><th>Trips</th></tr></thead>
-    <tbody>{records.map(record=><tr key={record.id}>
-      <td><Link href={`/stock-transfers/${record.id}`}>{record.ref??'Suitability review'}</Link><small>{record.requestRef}</small></td>
+type TransferFilters = { search: string; source: string; destination: string; status: string };
+const emptyFilters: TransferFilters = { search: "", source: "", destination: "", status: "" };
+
+function RecordList({ records, sourcingPage }: { records: TransferRecord[]; sourcingPage: boolean }) {
+  const [view, setView] = useState({ filters: emptyFilters, revision: 0 });
+  const { search, source, destination, status } = view.filters;
+  const query = search.trim().toLowerCase();
+  const active = !!(search || source || destination || status);
+  const rows = sourcingPage || !active ? records : records.filter(record =>
+    (!source || record.source === source) &&
+    (!destination || record.destination === destination) &&
+    (!status || record.status === status) &&
+    (!query || record.ref?.toLowerCase().includes(query) || record.requestRef.toLowerCase().includes(query)));
+  const projects = (field: "source" | "destination") => [...new Set(records.map(record => record[field]).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b));
+  const updateFilters = (patch: Partial<TransferFilters>) => {
+    setView(current => ({ filters: { ...current.filters, ...patch }, revision: current.revision + 1 }));
+  };
+
+  return <Register embedded rows={rows} unit="transfers" tableClassName="live-transfer-register"
+    className={sourcingPage ? undefined : "stock-transfer-register"}
+    resetKey={String(view.revision)}
+    scrollLabel={sourcingPage ? "Stock requests for this MRF table" : "Transfer register table"}
+    empty={sourcingPage ? "No stock requests have been sent for this MRF."
+      : records.length ? "No transfers match these filters." : "No transfers or suitability reviews are available for this view."}
+    filters={!sourcingPage && <>
+      <Field label="Search"><input type="search" placeholder="Transfer or MRF number" value={search}
+        onChange={event => updateFilters({ search: event.target.value })} /></Field>
+      {(["source", "destination"] as const).map(field => {
+        const options = projects(field);
+        const selected = view.filters[field];
+        return <Field key={field} label={field === "source" ? "Source project" : "Destination project"}>
+          <select value={selected} onChange={event => updateFilters({ [field]: event.target.value })}>
+            <option value="">All projects</option>
+            {selected && !options.includes(selected) && <option value={selected}>Previously selected project</option>}
+            {options.map(project => <option key={project} value={project}>{project}</option>)}
+          </select>
+        </Field>;
+      })}
+      <Field label="Status"><select value={status} onChange={event => updateFilters({ status: event.target.value })}>
+        <option value="">All statuses</option>
+        {Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></Field>
+      {active && <button type="button" className="button secondary" onClick={() => updateFilters(emptyFilters)}>Clear filters</button>}
+    </>}
+    headers={<><th>Record / MRF</th><th>Source</th><th>Destination</th><th>Status</th><th>Trips</th></>}
+    renderRow={record => <tr key={record.id}>
+      <td><Link className="table-primary" href={`/stock-transfers/${record.id}`}>{record.ref ?? 'Suitability review'}</Link><small>{record.requestRef}</small></td>
       <td>{record.source}</td><td>{record.destination}</td><td><Badge value={statusLabel(record)} /></td>
       <td>{Object.values(record.tripCounts).some(Boolean) ? <>
         {record.tripCounts.scheduled} booked · {record.tripCounts.dispatched} departed
-        {record.tripCounts.cancelled>0 && <small>{record.tripCounts.cancelled} cancelled</small>}
+        {record.tripCounts.cancelled > 0 && <small>{record.tripCounts.cancelled} cancelled</small>}
       </> : '—'}</td>
-    </tr>)}</tbody>
-  </table></div>;
+    </tr>} />;
+}
+
+function TransferHistory({ record }: { record: TransferRecord }) {
+  const { history } = record;
+  const renderEvent = (event: TransferRecord['history'][number]) => <MrfTimelineEntry key={event.id}
+    title={actions[event.action] ?? event.action} date={event.at} actor={`${event.actorName} · ${event.actorRole}`}>
+    {event.reason && <p className="transfer-event-reason">{event.reason}</p>}
+    {event.snapshot.lines.length > 0 && <details className="transfer-history-disclosure">
+      <summary><MrfDisclosureChevron />Saved quantities</summary>
+      <dl className="transfer-event-quantities">{event.snapshot.lines.map(line => <div key={line.id}>
+        <dt>{line.requestedName}</dt>
+        <dd>{line.proposed} {line.stockUnit} proposed · {line.approved} {line.stockUnit} recorded</dd>
+      </div>)}</dl>
+    </details>}
+  </MrfTimelineEntry>;
+
+  return <section className="panel transfer-history">
+    <h2>History</h2>
+    {history.length ? <RecentHistory events={history} date={event => event.at}>{events =>
+      <ol className="transfer-timeline" role="list">{events.map(renderEvent)}</ol>}
+    </RecentHistory> : <p className="muted">No transfer events recorded.</p>}
+  </section>;
+}
+
+const nextStep: Partial<Record<TransferStatus, string>> = {
+  review_pending: "Waiting for the requesting site to confirm suitability.",
+  suitable: "Waiting for Procurement to request source release.",
+  release_pending: "Waiting for the source site to approve release.",
+};
+
+function TransferRoute({ record }: { record: TransferRecord }) {
+  return <dl className="live-transfer-route">
+    <div><dt>Source</dt><dd>{record.source}</dd></div>
+    <div><dt>Destination</dt><dd>{record.destination}</dd></div>
+    <div><dt>Material request</dt><dd>{record.requestId ? <Link href={`/requests/${record.requestId}`}>{record.requestRef}</Link> : record.requestRef}</dd></div>
+  </dl>;
 }
 
 function TransferDetail({ record,busy,send,refresh }: { record:TransferRecord; busy:boolean; send:Send; refresh:()=>void }) {
@@ -66,22 +146,27 @@ function TransferDetail({ record,busy,send,refresh }: { record:TransferRecord; b
   }
   return <>
     <section className="panel">
-      <h2>Material quantities</h2>
-      <p>{record.source} → {record.destination} · {record.requestId ? <Link href={`/requests/${record.requestId}`}>{record.requestRef}</Link> : record.requestRef}</p>
-      <p><Badge value={statusLabel(record)} /></p>
-      {!record.ready && record.status!=='approved' && <p role="status">Approval is paused until the current MRF archive is ready.</p>}
-      {record.note && <p>{record.note}</p>}
-      <div className="table-scroll"><table className="data-table">
-        <thead><tr><th>Requested material</th><th>Source stock</th><th>Proposed</th><th>Approved</th></tr></thead>
-        <tbody>{record.lines.map(l=><tr key={l.id}>
-          <td>{l.requestedName}<small>{l.requestedUnit}</small></td>
-          <td>{l.stockName}{l.explanation&&<small>{l.explanation}</small>}</td>
-          <td>{l.proposed} {l.stockUnit}</td><td>{l.approved} {l.stockUnit}</td>
-        </tr>)}</tbody>
-      </table></div>
+      <div className="panel-heading"><h2>Material quantities</h2></div>
+      {!record.ready && nextStep[record.status] ? <p className="callout warn" role="status">Approval is paused until the current MRF archive is ready.</p>
+        : nextStep[record.status] && <p className="helper-note">{nextStep[record.status]}</p>}
+      {record.note && <dl className="stock-route transfer-note"><dt>Transfer note</dt><dd>{record.note}</dd></dl>}
+      <div className="table-frame live-transfer-quantities" role="region" aria-label="Transfer material quantities" tabIndex={0}>
+        <table>
+          <thead><tr><th scope="col">Requested material</th><th scope="col">Source stock</th><th scope="col" className="numeric">Proposed</th>
+            <th scope="col" className="numeric">{record.status === 'suitable' || record.status === 'converted' ? 'Suitability confirmed' : 'Approved'}</th></tr></thead>
+          <tbody>{record.lines.map(line => <tr key={line.id}>
+            <th scope="row">{line.requestedName}<small>{line.requestedUnit}</small></th>
+            <td>{line.stockName}{line.explanation && <small>{line.explanation}</small>}</td>
+            <td className="numeric">{line.proposed} {line.stockUnit}</td>
+            <td className="numeric">{['review_pending', 'release_pending'].includes(record.status) ||
+              (['rejected', 'cancelled'].includes(record.status) && !/[1-9]/.test(line.approved))
+              ? <span aria-label="No approved quantity">—</span> : `${line.approved} ${line.stockUnit}`}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
       {record.canReview && record.status==='release_pending' && !record.canApprove &&
         <p>Another assigned source reviewer must approve this release.</p>}
-      {!review && <div className="form-actions">
+      {!review && <div className="form-actions transfer-form-actions">
         {record.canReview && record.status==='review_pending' && <button className="button primary" disabled={busy||!record.ready} onClick={()=>open('confirmSuitability')}>Confirm suitability</button>}
         {record.canReview && record.status==='release_pending' && record.canApprove &&
           <button className="button primary" disabled={busy||!record.ready} onClick={()=>open('approveRelease')}>Approve release</button>}
@@ -114,7 +199,7 @@ function TransferDetail({ record,busy,send,refresh }: { record:TransferRecord; b
         </fieldset>
         {stale && <button type="button" className="button secondary" disabled={busy}
           onClick={()=>setReview({ ...review,version:record.version,demand:record.demandVersion })}>Use current version after review</button>}
-        <div className="form-actions">
+        <div className="form-actions transfer-form-actions">
           <button className="button primary" disabled={busy||stale||(!record.ready && !['reject','cancel'].includes(review.type))}>Save decision</button>
           <button type="button" className="button secondary" disabled={busy} onClick={()=>setReview(null)}>Close</button>
         </div>
@@ -122,16 +207,7 @@ function TransferDetail({ record,busy,send,refresh }: { record:TransferRecord; b
     </section>
     {(record.status==='approved'||record.trips.length>0||record.tripTotals.some(total=>/[1-9]/.test(total.released))) &&
       <TransferTrips record={record} busy={busy} send={send} refresh={refresh} />}
-    <section className="panel">
-      <h2>History</h2>
-      <ol>{record.history.map(event=><li key={event.id}>
-        <strong>{actions[event.action]??event.action}</strong> · {event.actorName} ({event.actorRole}) · {when(event.at)}
-        {event.reason && <p>{event.reason}</p>}
-        <details><summary>Saved quantities</summary><ul>{event.snapshot.lines.map(l=><li key={l.id}>
-          {l.requestedName}: {l.proposed} proposed, {l.approved} approved {l.stockUnit}
-        </li>)}</ul></details>
-      </li>)}</ol>
-    </section>
+    <TransferHistory record={record} />
   </>;
 }
 
@@ -170,9 +246,15 @@ export function TransfersWorkspace({ initial,recordId,sourcingPage=false,lifecyc
     }
   }
   return <div className="stock-transfer-detail">
-    <PageHeader title={sourcingPage?'Source project stock':selected?.ref??(recordId?'Suitability review':'Stock transfers')}
+    {selected ? <div className="stock-transfer-heading">
+      <RecordHeader backHref="/stock-transfers" backLabel="All transfers" eyebrow="Stock transfers"
+        title={selected.ref ?? "Suitability review"} badges={<Badge value={statusLabel(selected)} />} />
+    </div> : <PageHeader title={sourcingPage?'Source project stock':recordId?'Suitability review':'Stock transfers'}
       description={sourcingPage?view.sourcing?.requestRef:undefined}
-      actions={(recordId||sourcingPage)?<Link className="button secondary" href="/stock-transfers">All transfers</Link>:undefined} />
+      actions={(recordId||sourcingPage)?<Link className="button secondary" href="/stock-transfers">All transfers</Link>:undefined} />}
+    {selected && <section className="panel" aria-label="Transfer overview">
+      <TransferRoute record={selected} />
+    </section>}
     {message&&<p role="status" className="notice">{message}</p>}
     {uncertain&&<div><button type="button" className="button primary" disabled={busy} onClick={()=>void perform()}>Check saved outcome</button></div>}
     {sourcingPage&&view.sourcing&&<section className="panel">
@@ -181,7 +263,7 @@ export function TransfersWorkspace({ initial,recordId,sourcingPage=false,lifecyc
     </section>}
     {selected&&<TransferDetail key={formVersion} record={selected} busy={busy||uncertain} send={perform} refresh={live.refresh} />}
     {recordId&&!selected&&<p>This transfer is unavailable for your current access.</p>}
-    {!recordId&&<section className="panel"><h2>{sourcingPage?'Stock requests for this MRF':'Transfer register'}</h2>
-      <RecordList records={view.records} /></section>}
+    {!recordId&&<section className="panel"><h2>{sourcingPage ? "Stock requests for this MRF" : "Transfer register"}</h2>
+      <RecordList records={view.records} sourcingPage={sourcingPage} /></section>}
   </div>;
 }

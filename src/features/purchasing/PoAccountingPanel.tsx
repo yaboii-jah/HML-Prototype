@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { accountingCommandAction } from "@/app/(workspace)/accounting/actions";
 import { useFoundationRealtime } from "@/src/app-state/FoundationRealtime";
 import { Field } from "@/src/components/ui/Primitives";
+import { RecentHistory } from "@/src/components/ui/RecentHistory";
 import { RecordModal } from "@/src/components/ui/RecordModal";
 import { formatPhp, moneyCents } from "@/src/domain/projects/projects";
 import { paymentIssues, type AccountingAction, type AccountingCommand } from "@/src/domain/purchasing/accounting";
@@ -139,9 +140,11 @@ export function PoAccountingPanel({ po, view }: { po: PurchasingRecord; view: Pu
           </div>
         ))}
       </>}
-      {review.events.length > 0 && <details><summary>Accounting decision history</summary>
-        {review.events.map((event) => <p key={event.id}><strong>{labels[event.action as AccountingAction] || event.action}</strong> · {event.actor.name} ({event.actor.activeRole}) · {when(event.at)}{event.reason ? ` · ${event.reason}` : ""}</p>)}
-      </details>}
+      {review.events.length > 0 && <section><h3>Accounting decision history</h3>
+        <RecentHistory events={review.events} date={event => event.at}>{events =>
+          events.map((event) => <p key={event.id}><strong>{labels[event.action as AccountingAction] || event.action}</strong> · {event.actor.name} ({event.actor.activeRole}) · {when(event.at)}{event.reason ? ` · ${event.reason}` : ""}</p>)
+        }</RecentHistory>
+      </section>}
       <RecordModal open={!!pending} title={pending ? labels[pending.input.type] : "PO review"} onClose={() => { if (!busy) setPending(null); }}>
         {pending && <>
           <p><strong>{po.ref}</strong> · {po.body.fields.vendorName}</p>
