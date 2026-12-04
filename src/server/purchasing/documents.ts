@@ -19,6 +19,7 @@ import type {
   PurchasingView,
 } from "../../domain/purchasing/contracts.ts";
 import { php } from "../../domain/quotations/decimal.ts";
+import { procurementHref } from "../../domain/purchasing/procurement.ts";
 
 export const XLSX_MIME =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -98,7 +99,7 @@ export function comparisonCells(
     "",
     "",
     "",
-    ...sources.map((s) => `/requests/${snapshot.mrfId}/quotes/${s.quoteId}`),
+    ...sources.map((s) => procurementHref(snapshot.mrfId, "review", { quote: s.quoteId })),
   ]);
   return rows;
 }

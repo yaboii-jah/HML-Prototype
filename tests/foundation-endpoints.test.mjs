@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module';
 import { randomUUID } from 'node:crypto';
 
 const userId = randomUUID(), sessionId = randomUUID();
+const procurementRequest = randomUUID();
 let current = null, down = false, renewals = 0;
 const token = { access_token: 'test-token', expires_at: Math.floor(Date.now() / 1000) + 300 };
 globalThis.__foundation = {
@@ -18,6 +19,10 @@ globalThis.__foundation = {
   quotationActor: async () => ({ userId, sessionId, revision: '2', activeRole: current.activeRole }),
   purchasingView: async () => ({ quotations: { request: null }, role: current.activeRole }),
   purchasingDirectory: async () => [],
+  procurementView: async id => id === procurementRequest ? {
+    purchasing: { quotations: { request: { id } }, role: current.activeRole },
+    transfers: null, lifecycle: null,
+  } : null,
   paymentsView: async () => ({ role: current.activeRole, actorId: userId, records: [] }),
   transferView: async () => ({ records: [], sourcing: null }),
   inventoryView: async ({ mode, target }) => ({ mode, target: target ?? null, role: current.activeRole, found: false,
@@ -36,6 +41,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
     '@/src/server/projects/projects': ['projectDirectory', 'projectDetail'],
     '@/src/server/quotations/drafts': ['quotationsView', 'quotationActor'],
     '@/src/server/purchasing/purchasing': ['purchasingView', 'purchasingDirectory'],
+    '@/src/server/purchasing/procurement': ['procurementView'],
     '@/src/server/payments/payments': ['paymentsView'],
     '@/src/server/deliveries/deliveries': ['deliveriesView'],
     '@/src/server/transfers/transfers': ['transferView'],
@@ -63,16 +69,30 @@ test('foundation reads distinguish missing sessions, temporary failures, roles a
   assert.equal((await foundationResponse(request('view=purchasing&mrfId='+randomUUID()))).status, 403);
   assert.equal((await foundationResponse(request('view=purchaseOrders'))).status, 403);
   assert.equal((await foundationResponse(request('view=quotations&mrfId='+randomUUID()))).status, 403);
+  const readOnly = await foundationResponse(request('view=procurement&mrfId='+procurementRequest));
+  assert.equal(readOnly.status, 403);
   current = signedIn('Accounting');
   assert.equal((await foundationResponse(request('view=purchasing&mrfId=bad'))).status, 400);
   assert.equal((await foundationResponse(request('view=purchasing&mrfId='+randomUUID()))).status, 200);
   assert.equal((await foundationResponse(request('view=purchaseOrders'))).status, 200);
+  const staffProcurement = await foundationResponse(request('view=procurement&mrfId='+procurementRequest));
+  assert.equal(staffProcurement.status, 200);
+  assert.deepEqual((await staffProcurement.json()).view.data, {
+    purchasing: { quotations: { request: { id: procurementRequest } }, role: 'Accounting' },
+    transfers: null, lifecycle: null,
+  });
   assert.equal((await foundationResponse(request('view=quotations&mrfId=bad'))).status, 400);
   assert.equal((await foundationResponse(request('view=quotations&mrfId='+randomUUID()))).status, 200);
   assert.equal((await foundationResponse(request('view=suppliers&supplierId=invalid'))).status, 400);
   const suppliers = await foundationResponse(request('view=suppliers'));
   assert.equal(suppliers.status, 200);
   assert.match(suppliers.headers.get('cache-control'), /private, no-store/);
+  current = signedIn('Procurement');
+  assert.equal((await foundationResponse(request('view=procurement&mrfId=invalid'))).status, 400);
+  assert.equal((await foundationResponse(request('view=procurement&mrfId='+randomUUID()))).status, 404);
+  const procurement = await foundationResponse(request('view=procurement&mrfId='+procurementRequest));
+  assert.match(procurement.headers.get('cache-control'), /private, no-store/);
+  assert.equal((await procurement.json()).view.data.purchasing.quotations.request.id, procurementRequest);
   current = signedIn('Site Personnel');
   assert.equal((await foundationResponse(request('view=project&projectId=invalid'))).status, 400);
   assert.equal((await foundationResponse(request('view=unknown'))).status, 400);

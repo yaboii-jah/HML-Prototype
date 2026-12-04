@@ -7,7 +7,8 @@ import { supplierCommandAction } from "@/app/(workspace)/suppliers/actions";
 import { useFoundationRealtime } from "@/src/app-state/FoundationRealtime";
 import { Register } from "@/src/components/ui/Register";
 import { RecordModal } from "@/src/components/ui/RecordModal";
-import { Field, InlineError, PageHeader } from "@/src/components/ui/Primitives";
+import { RecentHistory } from "@/src/components/ui/RecentHistory";
+import { Badge, Field, InlineError, PageHeader } from "@/src/components/ui/Primitives";
 import { SUPPLIER_FIELDS, type Supplier, type SupplierHistory, type SupplierInput, type SupplierProfile, type SupplierResult, type SupplierView } from "@/src/domain/suppliers/suppliers";
 
 const subscribe = () => () => {};
@@ -105,19 +106,18 @@ function SupplierEditor({ source, latest, statusOnly, onClose, onSaved }: {
   </RecordModal>;
 }
 
-function SupplierChanges({ history }: { history: SupplierHistory[] }) {
+function SupplierChanges({ history, showSupplier }: { history: SupplierHistory[]; showSupplier: boolean }) {
   return <section className="panel project-history">
     <h2>Recent supplier changes</h2>
-    <p className="muted">Latest 30 changes. Full audit history is retained.</p>
-    {history.length ? <ol>{history.map(event => <li key={event.id}>
-      <strong>{event.supplierName}</strong> · {event.action.replaceAll(".", " ")}
+    {history.length ? <RecentHistory events={history} date={event => event.at}>{events => <ol>{events.map(event => <li key={event.id}>
+      {showSupplier && <><strong>{event.supplierName}</strong> · </>}{event.action.replaceAll(".", " ")}
       <small>{event.actorName} / {event.actorRole} · {new Date(event.at).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</small>
       {event.reason && <p>{event.reason}</p>}
       <details><summary>Change details</summary><ul>
         {fields.filter(key => event.changes.before?.[key] !== event.changes.after[key]).map(key => <li key={key}>{SUPPLIER_FIELDS[key].label}: {event.changes.before?.[key] || "Not recorded"} → {event.changes.after[key] || "Not recorded"}</li>)}
         {event.changes.before?.active !== event.changes.after.active && <li>Status: {event.changes.before ? event.changes.before.active ? "Active" : "Inactive" : "Not recorded"} → {event.changes.after.active ? "Active" : "Inactive"}</li>}
       </ul></details>
-    </li>)}</ol> : <p>No changes recorded.</p>}
+    </li>)}</ol>}</RecentHistory> : <p>No changes recorded.</p>}
   </section>;
 }
 
@@ -136,17 +136,17 @@ export function SupplierWorkspace({ initial, supplierId }: { initial: SupplierVi
     .sort((a, b) => a.name.localeCompare(b.name));
   return <>
     {supplierId && <Link className="back-link" href="/suppliers">← Suppliers</Link>}
-    <PageHeader eyebrow="Workspace" title={supplierId ? supplier?.name ?? "Supplier unavailable" : "Suppliers"}
-      description={supplierId ? "Company-wide supplier profile and change history." : "Shared business contacts maintained by Procurement."}
+    <PageHeader title={supplierId ? supplier?.name ?? "Supplier unavailable" : "Suppliers"}
       actions={editable && (supplierId ? supplier && <>
-        <button className="button secondary" disabled={!hydrated} onClick={() => setEditor({ source: supplier, statusOnly: false })}>Edit supplier</button>
+        <button className="button primary" disabled={!hydrated} onClick={() => setEditor({ source: supplier, statusOnly: false })}>Edit supplier</button>
         <button className="button secondary" disabled={!hydrated} onClick={() => setEditor({ source: supplier, statusOnly: true })}>{supplier.active ? "Deactivate" : "Reactivate"} supplier</button>
       </> : <button className="button primary" disabled={!hydrated} onClick={() => setEditor({ source: null, statusOnly: false })}>Add supplier</button>)} />
-    {supplierId ? supplier && <section className="panel"><SupplierValues supplier={supplier} /></section> : <Register rows={rows} unit="suppliers" resetKey={`${search}:${status}`}
+    {supplierId ? supplier && <section className="panel"><h2>Supplier profile</h2><SupplierValues supplier={supplier} /></section> : <Register rows={rows} unit="suppliers" resetKey={`${search}:${status}`}
+      scrollLabel="Supplier directory" empty="No suppliers match this search and status."
       headers={<><th>Supplier</th><th>Address</th><th>Contact</th><th>Status</th><th>Action</th></>}
       filters={<><Field label="Search suppliers"><input type="search" value={search} onChange={e => setSearch(e.target.value)} /></Field><Field label="Status"><select value={status} onChange={e => setStatus(e.target.value)}>{["Active", "Inactive", "All"].map(s => <option key={s}>{s}</option>)}</select></Field></>}
-      renderRow={s => <tr key={s.id}><td><Link href={`/suppliers/${s.id}`}>{s.name}</Link></td><td>{s.address || "Not recorded"}</td><td>{[s.contactName, s.email, s.phone].filter(Boolean).join(" · ") || "Not recorded"}</td><td>{s.active ? "Active" : "Inactive"}</td><td>{editable ? <button className="text-link" disabled={!hydrated} onClick={() => setEditor({ source: s, statusOnly: false })}>Edit supplier</button> : <Link href={`/suppliers/${s.id}`}>View supplier</Link>}</td></tr>} />}
-    <SupplierChanges history={data.history} />
+      renderRow={s => <tr key={s.id}><td><Link className="table-primary" href={`/suppliers/${s.id}`}>{s.name}</Link></td><td>{s.address || "Not recorded"}</td><td>{s.contactName || s.email || s.phone || "Not recorded"}{s.contactName && s.email && <small>{s.email}</small>}{(s.contactName || s.email) && s.phone && <small>{s.phone}</small>}</td><td><Badge value={s.active ? "active" : "disabled"}>{s.active ? "Active" : "Inactive"}</Badge></td><td>{editable ? <button className="text-link" disabled={!hydrated} onClick={() => setEditor({ source: s, statusOnly: false })}>Edit supplier</button> : <Link href={`/suppliers/${s.id}`}>View supplier</Link>}</td></tr>} />}
+    <SupplierChanges history={data.history.filter(event => !supplierId || event.supplierId === supplierId)} showSupplier={!supplierId} />
     {editable && editor && <SupplierEditor key={`${editor.source?.id ?? "new"}:${editor.statusOnly}`} {...editor}
       latest={editor.source ? data.suppliers.find(s => s.id === editor.source?.id) : undefined}
       onClose={() => setEditor(null)} onSaved={id => { setEditor(null); if (!supplierId) router.push(`/suppliers/${id}`); else router.refresh(); }} />}

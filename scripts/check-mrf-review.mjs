@@ -150,14 +150,11 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   }
   assert.equal(await browser.run("return !!document.querySelector('.mrf-procurement')"), false, 'Site Personnel do not see Procurement sourcing actions');
   const sourcingLinks = [
-    [`/stock-transfers/source/${mrf}`, 'h1'],
-    [`/requests/${mrf}/quotes`, 'h1'],
-    [`/requests/${mrf}/purchasing#compare-and-award`, '#compare-and-award'],
-    [`/requests/${mrf}/purchasing#po-preparation`, '#po-preparation'],
-  ];
+    "stock", "review", "compare", "po",
+  ].map(step => [`/requests/${mrf}/procurement?step=${step}`, `[data-procurement-panel="${step}"]:not([hidden])`]);
   for (const [href, destination] of sourcingLinks) {
     await second.click(`.mrf-procurement a[href="${href}"]`);
-    await second.wait(`return location.pathname+location.hash===${JSON.stringify(href)}&&!!document.querySelector(${JSON.stringify(destination)})`);
+    await second.wait(`return location.pathname+location.search===${JSON.stringify(href)}&&!!document.querySelector(${JSON.stringify(destination)})`);
     await second.navigate(`/requests/${mrf}`);
     await second.wait("return !!document.querySelector('.mrf-supporting-gallery')");
   }

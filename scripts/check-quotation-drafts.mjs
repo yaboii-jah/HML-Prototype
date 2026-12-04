@@ -80,7 +80,7 @@ async function checkCapture({
     };
   };
   const click = async (page, text) => {
-    const expression = `const button=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)}&&!b.disabled);`;
+    const expression = `const root=document.querySelector('dialog[open]')??document;const button=[...root.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)}&&!b.disabled&&b.checkVisibility());`;
     await page.wait(expression + "return !!button;");
     await page.run(expression + "button.click();");
   };
@@ -107,8 +107,8 @@ async function checkCapture({
       command: { type: "createSupplier", requestId: randomUUID(), profile },
     }),
   ).supplierId;
-  await browser.navigate(`/requests/${mrf}/quotes`);
-  await click(browser, "Enter quotation manually");
+  await browser.navigate(`/requests/${mrf}/procurement?step=review`);
+  await click(browser, "Enter manually");
   await browser.wait(
     "return !!document.querySelector('select[name=supplierId]')",
   );
@@ -117,12 +117,24 @@ async function checkCapture({
   );
   await click(browser, "Save draft and link MRF");
   await browser.wait(
-    "return !!document.querySelector('[data-active-quotation-id] input[name=ref]')",
+    "return new URLSearchParams(location.search).has('quote')&&!!document.querySelector('[data-active-quotation-id] input[name=ref]')",
   );
   const quote = await browser.run("return document.querySelector('[data-active-quotation-id]').dataset.activeQuotationId");
-  const path = `/requests/${mrf}/quotes/${quote}`;
+  const path = `/requests/${mrf}/procurement?step=review&quote=${quote}`;
   await browser.navigate(`/requests/${mrf}/quotes`);
-  await click(browser, "Enter quotation manually");
+  await browser.wait(`return location.pathname==='/requests/${mrf}/procurement' && new URLSearchParams(location.search).get('step')==='review' && !!document.querySelector('[data-quote-id="${quote}"]')`);
+  await click(browser, "Find quotation");
+  await browser.fill('input[aria-label="Search quotations"]', "No saved quotation matches this text");
+  await browser.wait("return document.querySelector('dialog[open]')?.textContent.includes('No quotations match')");
+  await browser.fill('input[aria-label="Search quotations"]', "");
+  await browser.wait("return !!document.querySelector('dialog[open] .quotation-picker-list button')");
+  await browser.click('dialog[open] .quotation-picker-list button');
+  await browser.navigate(`/requests/${mrf}/quotes/${quote}`);
+  await browser.wait(`return location.pathname==='/requests/${mrf}/procurement' && new URLSearchParams(location.search).get('quote')==='${quote}' && !!document.querySelector('[data-active-quotation-id="${quote}"]')`);
+  await browser.navigate(`/requests/${mrf}/quotes/${randomUUID()}`);
+  await browser.wait("return document.querySelector('[data-procurement-panel=review]:not([hidden])')?.innerText.includes('This quotation is unavailable') && !document.querySelector('[data-active-quotation-id]')");
+  await browser.navigate(path);
+  await click(browser, "Enter manually");
   await browser.run(
     "const el=document.querySelector('select[name=supplierId]');el.value='quote-only';el.dispatchEvent(new Event('change',{bubbles:true}));",
   );
@@ -134,7 +146,7 @@ async function checkCapture({
   await browser.fill('dialog input[name=supplierName]', typedName);
   await click(browser, "Save draft and link MRF");
   await browser.wait(
-    "return !!document.querySelector('[data-active-quotation-id] input[name=ref]')",
+    `const id=new URLSearchParams(location.search).get('quote');return id&&id!=='${quote}'&&!!document.querySelector('[data-active-quotation-id="'+id+'"] input[name=ref]')`,
   );
   assert.ok(await browser.run("return document.body.innerText.includes('Supplier details are saved with this quotation.')"));
   const manual = await browser.run("return document.querySelector('[data-active-quotation-id]').dataset.activeQuotationId");
@@ -310,11 +322,11 @@ async function checkCapture({
   );
   await save(browser);
   await browser.wait(
-    "return document.querySelector('.quotation-review-status')?.textContent.includes('has not been checked')",
+    `return document.querySelector('[data-quote-id="${quote}"]')?.textContent.includes('Dirty after review')&&document.querySelector('.quotation-review-status')?.textContent.includes('has not been checked')`,
   );
   await click(browser, "Cancel quotation");
   await browser.fill("textarea[name=statusReason]", "Withdrawn supplier offer");
-  await browser.click(".record-dialog .primary");
+  await click(browser, "Cancel quotation");
   await browser.wait(
     "return document.querySelector('.quotation-review-status')?.textContent.includes('Cancelled quotation')",
   );
@@ -331,7 +343,7 @@ async function checkCapture({
     "textarea[name=statusReason]",
     "Supplier confirmed the offer",
   );
-  await browser.click(".record-dialog .primary");
+  await click(browser, "Reopen quotation");
   await browser.wait(
     "return document.querySelector('.quotation-review-status')?.textContent.includes('Editable quotation draft')",
   );
@@ -403,8 +415,17 @@ async function checkCapture({
     ),
     true,
   );
+  const liveReadOnly = await second.run(`const response=await fetch('/api/foundation/view?view=procurement&mrfId=${mrf}'); return {status:response.status,data:(await response.json()).view?.data};`);
+  assert.equal(liveReadOnly.status, 200);
+  assert.equal(liveReadOnly.data.transfers, null);
+  assert.equal(liveReadOnly.data.lifecycle, null);
+  assert.equal(await second.run("return !!document.querySelector('[data-procurement-panel=stock]')"), false);
   await logout(second);
   await login(second, staff[0]);
+  assert.equal(
+    await second.run(`return (await fetch('/api/foundation/view?view=procurement&mrfId=${mrf}')).status`),
+    403,
+  );
   assert.equal(
     await second.run(
       `return (await fetch('/api/foundation/view?view=quotations&mrfId=${mrf}')).status`,
@@ -451,13 +472,13 @@ async function checkIntake({ browser, drive, client, buyer, sql, mrf, click, sav
     await browser.call('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: width === 375 });
     const prior = Number(await linked()), providerCalls = drive.gemini.inputs.length;
     const driveCount = drive.files.size;
-    await browser.navigate(`/requests/${mrf}/quotes`);
-    await click(browser, 'Add offer group');
+    await browser.navigate(`/requests/${mrf}/procurement?step=review`);
+    await click(browser, '+ Supplier quotation group');
     const upload = 'input[name=offer-originals]';
     await browser.wait(`return !!document.querySelector(${JSON.stringify(upload)})`);
     await browser.run(`const dt=new DataTransfer();${originals.map(file => `dt.items.add(new File([Uint8Array.from(atob('${file.bytes.toString('base64')}'),c=>c.charCodeAt(0))],${JSON.stringify(file.name)},{type:${JSON.stringify(file.mime)}}));`).join('')}const input=document.querySelector(${JSON.stringify(upload)});input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));`);
     assert.equal(drive.files.size, driveCount, 'Selecting files leaves Drive untouched');
-    await click(browser, 'Extract all');
+    await click(browser, 'Extract all ready groups (1)');
     await browser.wait("return [...document.querySelectorAll('button')].some(button=>button.textContent==='Review quotation')", 60000);
     await click(browser, 'Review quotation');
     await browser.wait("return document.querySelector('dialog input[name=supplierName]')?.value==='Printed Quotation Supplier'", 60000);
@@ -484,7 +505,7 @@ async function checkIntake({ browser, drive, client, buyer, sql, mrf, click, sav
       assert.equal(Number(await linked()), prior + 1, 'Interrupted response committed exactly one link');
       await click(browser, 'Retry linking the draft');
     }
-    await browser.wait("return !document.querySelector('dialog[open]') && !!document.querySelector('.quotation-originals')");
+    await browser.wait("const id=new URLSearchParams(location.search).get('quote');return id&&!document.querySelector('dialog[open]')&&!!document.querySelector('[data-active-quotation-id=\"'+id+'\"] .quotation-originals')");
     const quote = await browser.run("return document.querySelector('[data-active-quotation-id]').dataset.activeQuotationId");
     assert.equal(Number(await linked()), prior + 1);
     const draft = async () => JSON.parse(await read(`select private.quotation_view('${quote}');`));

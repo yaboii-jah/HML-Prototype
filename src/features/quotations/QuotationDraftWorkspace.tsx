@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   useEffect,
   useRef,
@@ -9,10 +8,10 @@ import {
   useSyncExternalStore,
   type FormEvent,
 } from "react";
-import { useFoundationRealtime } from "@/src/app-state/FoundationRealtime";
-import { Field, InlineError, PageHeader } from "@/src/components/ui/Primitives";
+import { Field, InlineError } from "@/src/components/ui/Primitives";
 import { RecordModal } from "@/src/components/ui/RecordModal";
-import { Register } from "@/src/components/ui/Register";
+import { procurementHref } from "@/src/domain/purchasing/procurement";
+import { RecentHistory } from "@/src/components/ui/RecentHistory";
 import {
   ADJUSTMENT_FIELDS,
   HEADER_FIELDS,
@@ -35,6 +34,7 @@ import { fillQuotation, undoQuotationFill, type QuoteExtractionProposal } from "
 import { QuotationFinancialReview, quotationReviewIssues } from "./QuotationFinancialReview";
 import { QuotationBatchIntake } from "./QuotationBatchIntake";
 import { useQuoteOperation } from "./use-quotation-operation";
+import { QuotationReviewNavigation } from "@/src/features/requests/QuotationReviewNavigation";
 
 const subscribe = () => () => {};
 type HeaderKey = keyof typeof HEADER_FIELDS;
@@ -236,7 +236,7 @@ function NewQuotation({
   view: QuotationsView;
   close: () => void;
   initialIntake?: QuotationIntakeStatus;
-  onCreated?: (quoteId: string, intakeId?: string) => void;
+  onCreated: (quoteId: string, intakeId?: string) => void;
 }) {
   const [supplierId, setSupplierId] = useState(initialIntake ? quoteOnly : "");
   const [typedDetails, setTypedDetails] = useState(() => ({ ...emptyQuoteBody(), ...initialIntake?.supplier }));
@@ -244,8 +244,7 @@ function NewQuotation({
   const intake = initialIntake;
   const [existingQuote, setExistingQuote] = useState<string | null>(null);
   const [pendingIntakeSave, setPendingIntakeSave] = useState<IntakeSave | null>(null);
-  const operation = useQuoteOperation(),
-    router = useRouter();
+  const operation = useQuoteOperation();
   const manual = supplierId === quoteOnly;
   const intakeId = intake?.id;
   const reviewSupplier = manual || useTypedDetails || !!intakeId;
@@ -301,8 +300,7 @@ function NewQuotation({
         try { sessionStorage.setItem(intakeFillKey(result.quoteId), submitted.command.intakeId); } catch { /* Recovery stays available in the editor. */ }
       }
       close();
-      if (onCreated) onCreated(result.quoteId, intakeId);
-      else router.push(`/requests/${view.request.id}/quotes/${result.quoteId}`);
+      onCreated(result.quoteId, intakeId);
     }
   };
   return (
@@ -375,7 +373,7 @@ function NewQuotation({
                 <ul>
                   {quoteMatches.map((q) => (
                     <li key={q.id}>
-                      <Link onClick={close} href={`/requests/${view.request?.id}/quotes/${q.id}`}>
+                      <Link onClick={close} href={procurementHref(q.mrfId, "review", { quote: q.id })}>
                         Open {q.body.supplierName} on this request
                       </Link>
                     </li>
@@ -386,7 +384,7 @@ function NewQuotation({
                     return (
                       <li key={s.id}>
                         {existing ? (
-                          <Link onClick={close} href={`/requests/${view.request?.id}/quotes/${existing.id}`}>
+                          <Link onClick={close} href={procurementHref(existing.mrfId, "review", { quote: existing.id })}>
                             Open {s.name} on this request
                           </Link>
                         ) : (
@@ -432,7 +430,7 @@ function NewQuotation({
         </a>
         <InlineError message={operation.error} />
         {existingQuote && <p role="status">A quotation for this supplier already exists. {" "}
-          <Link href={`/requests/${view.request?.id}/quotes/${existingQuote}`} onClick={close}>Open the existing quotation</Link>
+          {view.request && <Link href={procurementHref(view.request.id, "review", { quote: existingQuote })} onClick={close}>Open the existing quotation</Link>}
         </p>}
         <div className="form-actions">
           <button
@@ -1121,17 +1119,13 @@ function SourceEditor({
 }
 
 export function QuotationDraftWorkspace({
-  initial,
-  quoteId,
+  initial: data,
+  workspace,
 }: {
   initial: QuotationsView;
-  quoteId?: string;
+  workspace: { quoteId: string | null; openQuote: (id: string) => void; onDirtyChange: (dirty: boolean) => void };
 }) {
-  const { view } = useFoundationRealtime();
-  const data = view?.kind === "quotations" ? view.data : initial;
-  const [create, setCreate] = useState(false),
-    [search, setSearch] = useState("");
-  const [selected, setSelected] = useState<string>();
+  const [create, setCreate] = useState(false);
   const [intake, setIntake] = useState<QuotationIntakeStatus>();
   const [savedIntakeIds, setSavedIntakeIds] = useState<string[]>([]);
   const [sourceDirty, setSourceDirty] = useState(false);
@@ -1147,21 +1141,23 @@ export function QuotationDraftWorkspace({
     () => true,
     () => false,
   );
-  const activeQuoteId = quoteId ?? selected;
+  const activeQuoteId = workspace.quoteId ?? data.quotes[0]?.id;
   const quote = data.quotes.find(q => q.id === activeQuoteId);
   const procurement = data.role === "Procurement";
   const editable = procurement && !!data.request?.procurementReady;
   const dirty = sourceDirty || financialDirty;
+  const onWorkspaceDirtyChange = workspace.onDirtyChange;
+  useEffect(() => { onWorkspaceDirtyChange?.(dirty); }, [dirty, onWorkspaceDirtyChange]);
   const select = (id: string) => {
-    if (selected !== id && dirty && !window.confirm("Discard unsaved changes to this quotation?")) return;
-    if (selected !== id) {
+    if (activeQuoteId !== id && dirty && !window.confirm("Discard unsaved changes to this quotation?")) return;
+    if (activeQuoteId !== id) {
       setSourceDirty(false);
       setFinancialDirty(false);
     }
-    setSelected(id);
+    workspace.openQuote(id);
   };
-  const drafts = finalizeOpen || (editable && !quoteId) ? data.quotes.filter(q => q.state === "draft") : [];
-  const readyDrafts = drafts.filter(q => q.financial && q.family && !quotationReviewIssues(q).length && !(dirty && q.id === selected));
+  const drafts = finalizeOpen || editable ? data.quotes.filter(q => q.state === "draft") : [];
+  const readyDrafts = drafts.filter(q => q.financial && q.family && !quotationReviewIssues(q).length && !(dirty && q.id === activeQuoteId));
   const finalizeReady = async () => {
     if (finalizing.current || !editable) return;
     finalizing.current = true;
@@ -1183,121 +1179,56 @@ export function QuotationDraftWorkspace({
       setFinalizeOpen(false);
     }
   };
-  const rows = data.quotes.filter((q) =>
-    `${q.body.supplierName} ${q.body.ref} ${q.state}`
-      .toLowerCase()
-      .includes(search.toLowerCase().trim()),
-  );
   return (
     <>
-      <Link
-        className="back-link"
-        href={
-          quoteId
-            ? `/requests/${initial.request?.id}/quotes`
-            : `/requests/${initial.request?.id}`
-        }
-      >
-        ← {quoteId ? "Quotations" : "Material request"}
-      </Link>
-      <PageHeader
-        title={
-          quoteId ? quote?.body.ref || "Quotation draft" : "Supplier quotations"
-        }
-        description={`${data.request?.ref || "Material request"}. Capture supplier offers, review calculations and follow quotation revisions and archives.`}
-        actions={
-          data.role === "Procurement" &&
-          !quoteId && (
-            <button
-              className="button primary"
-              disabled={!hydrated || !data.request?.procurementReady}
-              onClick={() => setCreate(true)}
-            >
-              Enter quotation manually
-            </button>
-          )
-        }
-      />
+      <div className="purchasing-section-heading">
+        <h2>{procurement ? "Upload & review" : "Supplier quotations"}</h2>
+        <div className="button-row">
+          <Link className="button secondary" href="/suppliers">Suppliers</Link>
+        </div>
+      </div>
       {!data.request?.procurementReady && (
         <p role="status" className="panel">
           MRF approval or required archives are pending. Saved quotations remain
           readable; changes are paused.
         </p>
       )}
-      {!quoteId && procurement && data.request && <QuotationBatchIntake key={data.request.id} mrfId={data.request.id}
-        editable={editable} savedIds={savedIntakeIds} review={value => { setIntake(value); setCreate(true); }} />}
-      {!quoteId && editable && drafts.length > 0 && <div className="button-row">
-        <button type="button" className="button secondary" disabled={!readyDrafts.length || batchBusy}
-          onClick={() => { setChosenDrafts(readyDrafts); setFinalizeOpen(true); }}>Finalize ready quotations</button>
-        <span>{readyDrafts.length} ready · {drafts.length - readyDrafts.length} need review</span>
-      </div>}
+      {procurement && data.request && <QuotationBatchIntake key={data.request.id} mrfId={data.request.id}
+        editable={editable} savedIds={savedIntakeIds} onManual={() => setCreate(true)}
+        review={value => { setIntake(value); setCreate(true); }} />}
       {finalizeResults.length > 0 && <ul aria-live="polite">{finalizeResults.map((result, index) => <li key={index}>{result}</li>)}</ul>}
-      {!quoteId && (
-        <Register
-          rows={rows}
-          unit="quotations"
-          resetKey={search}
-          filters={
-            <Field label="Search quotations">
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </Field>
-          }
-          headers={
-            <>
-              <th>Supplier as quoted</th>
-              <th>Reference</th>
-              <th>Status</th>
-              <th>Source review</th>
-              <th>Originals</th>
-              <th>Action</th>
-            </>
-          }
-          renderRow={(q) => (
-            <tr key={q.id} data-quotation-id={q.id}>
-              <td>{q.body.supplierName || "Name not recorded"}</td>
-              <td>{q.body.ref || "Reference not recorded"}</td>
-              <td>
-                {q.revision
-                  ? `Revision ${q.revision.number} · ${q.revision.withdrawn ? "Withdrawn" : q.revision.eligible ? "Current / eligible" : q.revision.current ? "Current / paused" : q.family?.pendingQuoteId === q.id ? "Replacement pending" : "Historical"}`
-                  : q.state}
-              </td>
-              <td>{q.checked ? "Entered data checked" : "Unchecked"}</td>
-              <td>
-                {q.files.length} saved
-                {q.groups.length ? " · changes pending" : ""}
-              </td>
-              <td>
-                <Link href={`/requests/${q.mrfId}/quotes/${q.id}`} aria-current={selected === q.id ? "true" : undefined}
-                  onClick={procurement ? event => {
-                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                    event.preventDefault();
-                    select(q.id);
-                  } : undefined}>
-                  Open quotation
-                </Link>
-              </td>
-            </tr>
-          )}
-        />
-      )}
+      <section aria-labelledby="saved-quotations">
+        <div className="purchasing-section-heading">
+          <h2 id="saved-quotations">Saved quotations</h2>
+          {editable && drafts.length > 0 && <div className="button-row">
+            <span className="quotation-draft-count">{readyDrafts.length} ready · {drafts.length - readyDrafts.length} need review</span>
+            <button type="button" className="button secondary" disabled={!readyDrafts.length || batchBusy}
+              onClick={() => { setChosenDrafts(readyDrafts); setFinalizeOpen(true); }}>Finalize ready quotations</button>
+          </div>}
+        </div>
+        {data.quotes.length ? <QuotationReviewNavigation
+          entries={data.quotes.map(q => ({ id: q.id, name: q.body.supplierName || "Supplier not recorded", ref: q.body.ref, version: q.revision?.number ?? q.version,
+            status: q.revision?.eligible ? "Eligible" : q.state }))}
+          current={quote?.id ?? ""} mode="focused" disabled={!hydrated} onSelect={select} />
+          : <p className="muted">Saved supplier offers will appear here.</p>}
+      </section>
       {quote ? (
-        <section aria-label={`Review ${quote.body.supplierName || "quotation"}`} data-active-quotation-id={quote.id} key={quote.id}>
-          {!quoteId && <h2>{quote.body.supplierName || "Quotation review"}</h2>}
-          <SourceEditor quote={quote} view={data} onDirtyChange={setSourceDirty} />
-          <QuotationFinancialReview quote={quote} view={data} sourceDirty={sourceDirty} onDirtyChange={setFinancialDirty} />
+        <section className="quotation-review-section" id={`quote-panel-${quote.id}`}
+          role="tabpanel" aria-label={`Review ${quote.body.supplierName || "quotation"}`} data-active-quotation-id={quote.id} key={quote.id}>
+          <h2 className="quotation-selection-heading">{quote.body.supplierName || "Quotation review"}</h2>
+          <nav aria-label="Quotation sections" className="purchasing-navigation">
+            <a className="button secondary" href="#quotation-source">Source &amp; originals</a>
+            <a className="button secondary" href="#quotation-financial">Financial review</a>
+            <a className="button secondary" href="#quotation-history">Change history</a>
+          </nav>
+          <div id="quotation-source" className="purchasing-anchor"><SourceEditor quote={quote} view={data} onDirtyChange={setSourceDirty} /></div>
+          <div id="quotation-financial" className="purchasing-anchor"><QuotationFinancialReview quote={quote} view={data} sourceDirty={sourceDirty} onDirtyChange={setFinancialDirty} openQuote={select} /></div>
         </section>
-      ) : activeQuoteId && <p role="status">Quotation loading or unavailable.</p>}
-      <section className="panel project-history">
+      ) : workspace.quoteId !== null && <p role="status">This quotation is unavailable for this material request.</p>}
+      <section id="quotation-history" className="panel project-history purchasing-anchor">
         <h2>Recent quotation changes</h2>
-        <p>Latest 30 events; full audit history is retained.</p>
-        <ol>
-          {data.history
-            .filter((h) => !quoteId || h.quoteId === quoteId)
-            .map((h) => (
+        <RecentHistory events={data.history} date={h => h.at}>{events => events.length ? (
+          <ol>{events.map((h) => (
               <li key={h.id}>
                 <strong>
                   {historyActions[h.action] || "Quotation updated"}
@@ -1310,14 +1241,14 @@ export function QuotationDraftWorkspace({
                 </small>
                 <HistoryDetails event={h} view={data} />
               </li>
-            ))}
-        </ol>
+            ))}</ol>
+        ) : <p>No quotation changes recorded.</p>}</RecentHistory>
       </section>
       {create && <NewQuotation view={data} initialIntake={intake} close={() => { setCreate(false); setIntake(undefined); }}
-        onCreated={procurement && !quoteId ? (id, uploadedId) => {
+        onCreated={(id, uploadedId) => {
           if (uploadedId) setSavedIntakeIds(list => [...list, uploadedId]);
           select(id);
-        } : undefined} />}
+        }} />}
       {finalizeOpen && <RecordModal open title="Finalize ready quotations" onClose={() => { if (!batchBusy) setFinalizeOpen(false); }}>
         <p>Each saved revision is frozen and archived separately.</p>
         <ul>{drafts.map(q => <li key={q.id}>

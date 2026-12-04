@@ -1,6 +1,7 @@
 import { ROLES, type Activity, type AuditEntityType, type AuditEventType, type AuditIdentity, type DemoSnapshot, type HistoricalActor, type Quote } from "./types.ts";
 import type { Command } from "./commands.ts";
 import { roleLabel } from "./format.ts";
+import { procurementHref } from "./purchasing/procurement.ts";
 
 export const copyIdentity = (identity?: AuditIdentity): AuditIdentity | undefined => identity ? { name: identity.name, email: identity.email, role: identity.role, ...(identity.userId ? { userId: identity.userId } : {}), ...(identity.sessionRevision ? { sessionRevision: identity.sessionRevision } : {}) } : undefined;
 export const validIdentity = (identity: AuditIdentity) => typeof identity.name === "string" && !!identity.name.trim() && typeof identity.email === "string" && !!identity.email.trim() && (ROLES.includes(identity.role) || String(identity.role) === "Management");
@@ -15,15 +16,15 @@ export function auditRecords(state: DemoSnapshot): Map<string, AuditRecord> {
   const records = new Map<string, AuditRecord>();
   const add = (record: AuditRecord) => records.set(record.id, record);
   for (const request of state.requests) add({ id: request.id, type: "request", ref: request.ref || "Unnumbered MRF", requestId: request.id, href: `/requests/${request.id}` });
-  for (const quote of state.quotes) add({ id: quote.id, type: "quote", ref: quote.ref || `Quotation draft v${quote.version || 1}`, requestId: quote.mrfId, href: `/requests/${quote.mrfId}/quotes` });
+  for (const quote of state.quotes) add({ id: quote.id, type: "quote", ref: quote.ref || `Quotation draft v${quote.version || 1}`, requestId: quote.mrfId, href: procurementHref(quote.mrfId, "review", { quote: quote.id }) });
   for (const po of state.pos) add({ id: po.id, type: "po", ref: po.ref, requestId: po.mrfId, poId: po.id, href: `/purchase-orders/${po.id}` });
   for (const po of state.pos) for (const proof of po.paymentProofs || []) add({ id: proof.id, type: "evidence", ref: proof.name, requestId: po.mrfId, poId: po.id, href: `/accounting/${po.id}` });
   for (const payment of state.paymentRequests) { const po = state.pos.find(value => value.id === payment.poId); add({ id: payment.id, type: "payment-request", ref: payment.ref, requestId: po?.mrfId, poId: po?.id, href: po ? `/finance/${po.id}` : undefined }); }
   for (const payment of state.payments) { const po = state.pos.find(value => value.id === payment.poId); add({ id: payment.id, type: "payment", ref: payment.reference, requestId: po?.mrfId, poId: po?.id, href: po ? `/finance/${po.id}` : undefined }); }
   for (const batch of state.batches) { const po = state.pos.find(value => value.id === batch.poId); add({ id: batch.id, type: "batch", ref: batch.ref, requestId: po?.mrfId, poId: po?.id, href: `/deliveries/${batch.id}` }); }
-  for (const report of state.bidReports) add({ id: report.id, type: "comparison", ref: `Comparison v${report.version}`, requestId: report.requestId, href: `/requests/${report.requestId}/quotes` });
+  for (const report of state.bidReports) add({ id: report.id, type: "comparison", ref: `Comparison v${report.version}`, requestId: report.requestId, href: procurementHref(report.requestId, "compare") });
   for (const record of state.accounting) for (const document of record.documents || []) { const po = state.pos.find(value => value.id === record.poId); add({ id: document.id, type: "evidence", ref: document.name, requestId: po?.mrfId, poId: po?.id, href: po ? `/accounting/${po.id}` : undefined }); }
-  for (const award of state.pendingAwards) add({ id: award.id, type: "allocation", ref: "Supplier allocation", requestId: award.requestId, href: `/requests/${award.requestId}/quotes` });
+  for (const award of state.pendingAwards) add({ id: award.id, type: "allocation", ref: "Supplier allocation", requestId: award.requestId, href: procurementHref(award.requestId, "po") });
   for (const review of state.stockSuitabilityReviews || []) add({ id: review.id, type: "allocation", ref: "Stock suitability review", requestId: review.requestId, href: `/requests/${review.requestId}#stock-suitability` });
   for (const transfer of state.stockTransfers || []) add({ id: transfer.id, type: "allocation", ref: transfer.ref, requestId: transfer.requestId, href: "/stock-transfers/" + transfer.id });
   for (const delivery of state.transferDeliveries || []) { const transfer = state.stockTransfers?.find(value => value.id === delivery.transferId); add({ id: delivery.id, type: "batch", ref: delivery.ref, requestId: transfer?.requestId, href: transfer ? "/stock-transfers/" + transfer.id : undefined }); }

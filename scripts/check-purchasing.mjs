@@ -24,13 +24,13 @@ export async function checkPurchasing({
     throw Error("Purchasing timeout: " + label);
   };
   const click = async (page, label) => {
-    const find = `const root=document.querySelector('dialog[open]')||document;const b=[...root.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(label)}&&!b.disabled);`;
+    const find = `const root=document.querySelector('dialog[open]')||document;const b=[...root.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(label)}&&!b.disabled&&b.checkVisibility());`;
     await page.wait(find + "return !!b;");
     await page.run(find + "b.click();");
   };
   const openEditor = async (page) => {
     await page.wait(
-      "if(!document.querySelector('dialog[open]'))[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Edit saved preparation'&&!b.disabled)?.click();return !!document.querySelector('dialog[open] textarea')",
+      "if(!document.querySelector('dialog[open]'))[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Edit saved preparation'&&!b.disabled&&b.checkVisibility())?.click();return !!document.querySelector('dialog[open] textarea')",
     );
   };
   const field = async (page, label, value, select = false) => {
@@ -109,25 +109,36 @@ export async function checkPurchasing({
   ).quantity;
   const allocated =
     compare(decimal(parentQuantity), decimal("1")) < 0 ? parentQuantity : "1";
+  const procurement = `/requests/${mrf}/procurement`;
   await browser.navigate(`/requests/${mrf}/purchasing`);
-  await browser.wait(
-    "if(!document.querySelector('dialog[open]'))[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Prepare supplier award'&&!b.disabled)?.click();return !!document.querySelector('dialog[open] textarea')",
-  );
+  await browser.wait("return location.pathname.endsWith('/procurement')&&document.querySelector('[data-procurement-panel=compare]:not([hidden])')?.checkVisibility()");
+  await browser.navigate(`/requests/${mrf}/purchasing#po-preparation`);
+  await browser.wait("return new URLSearchParams(location.search).get('step')==='po'&&!location.hash&&document.querySelector('[data-procurement-panel=po]:not([hidden])')?.checkVisibility()");
+  await browser.navigate(procurement + "?step=stock");
+  await browser.wait("return document.querySelector('[data-procurement-panel=stock]')?.checkVisibility()");
+  await browser.wait("const tabs=document.querySelector('.procurement-workspace-steps');if(!document.querySelector('[data-procurement-panel=compare]')?.checkVisibility())tabs?.querySelector('button:nth-child(3)')?.click();return document.querySelector('[data-procurement-panel=compare]')?.checkVisibility()");
+  await click(browser, "Split quantity");
+  await click(browser, "Prepare supplier award");
+  await browser.wait("return !!document.querySelector('dialog[open] textarea')");
   await field(
     browser,
     "Supplier selection reason",
     "Reviewed partial supplier allocation",
   );
-  await field(browser, "Add a confirmed material offer", material.id, true);
-  await click(browser, "Add material");
   await field(browser, "Offered quantity", allocated);
+  await browser.run("history.back()");
+  await browser.wait("return document.querySelector('[data-procurement-panel=stock]')?.checkVisibility()&&!document.querySelector('dialog[open]')");
+  await browser.run("history.forward()");
+  await browser.wait("return document.querySelector('dialog[open]')?.textContent.includes('Prepare supplier award')");
+  assert.equal(await browser.run("return document.querySelector('dialog[open] textarea').value"), "Reviewed partial supplier allocation");
   await click(browser, "Save preparation");
   await until(
     async () => (await view()).records.some((r) => r.kind === "award"),
     "shared saved award",
   );
-  await browser.wait("return !document.querySelector('dialog[open]')");
-  await second.navigate(`/requests/${mrf}/purchasing`);
+  await browser.wait("return document.querySelector('dialog[open]')?.textContent.includes('Edit supplier award')");
+  await browser.navigate(`/requests/${mrf}/procurement?step=po`);
+  await second.navigate(`/requests/${mrf}/procurement?step=po`);
   await openEditor(second);
   await openEditor(browser);
   await field(
@@ -175,12 +186,23 @@ export async function checkPurchasing({
   await second.wait(
     "return !document.querySelector('dialog[open]')&&document.body.textContent.includes('Colleague input preserved during repeated conflicts')",
   );
+  await second.navigate(procurement + "?step=po");
+  await second.wait("return !document.querySelector('.foundation-status')");
   await click(second, "Create PO draft");
   await click(second, "Confirm PO creation");
   await second.wait(
-    "return location.pathname.startsWith('/purchase-orders/')&&document.body.textContent.includes('PO preparation and Accounting review')",
+    "return location.pathname.endsWith('/procurement')&&new URLSearchParams(location.search).has('po')&&document.body.textContent.includes('Preview saved PO')",
   );
-  const poId = await second.run("return location.pathname.split('/').at(-1)");
+  const poId = await second.run("return new URLSearchParams(location.search).get('po')");
+  await second.navigate("/purchase-orders");
+  const poLink = `[aria-label="Purchase order register"] a[href="/purchase-orders/${poId}"]`;
+  await second.wait(`const row=document.querySelector(${JSON.stringify(poLink)});return !!row?.closest('.register')?.style.getPropertyValue('--register-height')`);
+  await second.fill('.register-toolbar input[type="search"]', "no matching purchase order");
+  await second.wait(`return !document.querySelector(${JSON.stringify(poLink)})`);
+  await second.fill('.register-toolbar input[type="search"]', "");
+  await second.wait(`return !!document.querySelector(${JSON.stringify(poLink)})`);
+  await second.click(poLink);
+  await second.wait(`return location.pathname==='/purchase-orders/${poId}'`);
   const demand = JSON.parse(
     (await sql(`select private.demand_snapshot('${mrf}');`)).output.trim(),
   );
@@ -279,10 +301,10 @@ export async function checkPurchasing({
     "PO reopened",
   );
   assert.equal((await view()).records.find((r) => r.id === poId).ref, po.ref);
-  await second.navigate(`/requests/${mrf}/purchasing`);
   await openEditor(second);
   await click(second, "Save preparation");
   await second.wait("return !document.querySelector('dialog[open]')");
+  await second.navigate(procurement + "?step=compare");
   const providerCount = drive.files.size;
   drive.faults.loseFinalResponse = true;
   await click(second, "Save comparison PDF / XLSX version");
@@ -354,8 +376,8 @@ export async function checkPurchasing({
     /Quoted document adjustments \(source amounts\)/,
   );
   await capture(second);
-  await browser.navigate(`/requests/${mrf}/quotes/${quote}`);
-  await second.navigate(`/requests/${mrf}/quotes/${quote}`);
+  await browser.navigate(`/requests/${mrf}/procurement?step=review&quote=${quote}`);
+  await second.navigate(`/requests/${mrf}/procurement?step=review&quote=${quote}`);
   await browser.wait("return !!document.querySelector('.quotation-revision')");
   await second.wait("return !!document.querySelector('.quotation-revision')");
   return { poId, allocated };
@@ -409,6 +431,6 @@ export async function checkPurchasingRebind({
     ).output.trim(),
     "2",
   );
-  await browser.navigate(`/requests/${mrf}/quotes/${quote}`);
+  await browser.navigate(`/requests/${mrf}/procurement?step=review&quote=${quote}`);
   await browser.wait("return !!document.querySelector('.quotation-revision')");
 }

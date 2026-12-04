@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { procurementHref } from "@/src/domain/purchasing/procurement";
 import { useEffect, useState } from "react";
 import { Field, InlineError } from "@/src/components/ui/Primitives";
 import { RecordModal } from "@/src/components/ui/RecordModal";
@@ -347,9 +348,11 @@ function SourceDifferences({
 function RevisionActions({
   quote,
   view,
+  openQuote,
 }: {
   quote: QuotationDraft;
   view: QuotationsView;
+  openQuote?: (id: string) => void;
 }) {
   const operation = useQuoteOperation(),
     router = useRouter();
@@ -499,11 +502,13 @@ function RevisionActions({
       )}
       {family.pendingQuoteId && family.pendingQuoteId !== quote.id && (
         <p>
-          <Link
-            href={`/requests/${quote.mrfId}/quotes/${family.pendingQuoteId}`}
+          {openQuote ? <button type="button" className="text-link" onClick={() => openQuote(family.pendingQuoteId!)}>
+            Open the unfinished replacement
+          </button> : <Link
+            href={procurementHref(quote.mrfId, "review", { quote: family.pendingQuoteId })}
           >
             Open the unfinished replacement
-          </Link>
+          </Link>}
           . The current offer remains available while eligible.
         </p>
       )}
@@ -540,10 +545,10 @@ function RevisionActions({
               );
               if (result?.ok) {
                 setAction(null);
-                if (action === "startRevision" && result.quoteId)
-                  router.push(
-                    `/requests/${quote.mrfId}/quotes/${result.quoteId}`,
-                  );
+                if (action === "startRevision" && result.quoteId) {
+                  if (openQuote) openQuote(result.quoteId);
+                  else router.push(procurementHref(quote.mrfId, "review", { quote: result.quoteId }));
+                }
               }
             }}
           >
@@ -685,11 +690,13 @@ export function QuotationFinancialReview({
   view,
   sourceDirty,
   onDirtyChange,
+  openQuote,
 }: {
   quote: QuotationDraft;
   view: QuotationsView;
   sourceDirty: boolean;
   onDirtyChange?: (dirty: boolean) => void;
+  openQuote?: (id: string) => void;
 }) {
   const [basis, setBasis] = useState(quote);
   const [review, setReview] = useState<FinancialReview>(
@@ -1276,7 +1283,7 @@ export function QuotationFinancialReview({
         <InlineError message={operation.error} />
         {operation.notice && <p role="status">{operation.notice}</p>}
       </section>
-      <RevisionActions quote={quote} view={view} />
+      <RevisionActions quote={quote} view={view} openQuote={openQuote} />
       {finalizeOpen && quote.state === "draft" && (
         <RecordModal
           open

@@ -21,7 +21,7 @@ type Input = Omit<AccountingCommand, "requestId">;
 type Pending = { input: Input; basis: string };
 const when = (value: string) => new Date(value).toLocaleString("en-PH", { timeZone: "Asia/Manila" });
 
-export function PoAccountingPanel({ po, view }: { po: PurchasingRecord; view: PurchasingView }) {
+export function PoAccountingPanel({ po, view, readOnly = false }: { po: PurchasingRecord; view: PurchasingView; readOnly?: boolean }) {
   const live = useFoundationRealtime();
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
@@ -65,7 +65,7 @@ export function PoAccountingPanel({ po, view }: { po: PurchasingRecord; view: Pu
     setPending({ input: { ...basis, type, reason: "", ...(archiveId ? { archiveId } : {}) }, basis: basisKey });
   };
   const act = async (replay = false) => {
-    if (!pending || (!replay && stale) || running.current) return;
+    if (readOnly || !pending || (!replay && stale) || running.current) return;
     const key = JSON.stringify(pending.input);
     if (retry.current?.key !== key) retry.current = { key, id: crypto.randomUUID() };
     running.current = true;
@@ -102,13 +102,13 @@ export function PoAccountingPanel({ po, view }: { po: PurchasingRecord; view: Pu
       {facts}
       {notice && <p role="status">{notice}</p>}
       {review.status !== "approved" && termsIssues.length > 0 && <ul>{termsIssues.map((issue) => <li key={issue}>{issue}</li>)}</ul>}
-      {view.role === "Procurement" && po.state === "active" && (
+      {!readOnly && view.role === "Procurement" && po.state === "active" && (
         <div className="button-row">
           {["draft", "returned"].includes(review.status) && button("submitPo", !po.checked || !!po.blockers.length || !!termsIssues.length || !budget)}
           {["submitted", "held"].includes(review.status) && button("recallPo")}
         </div>
       )}
-      {view.role === "Accounting" && ["submitted", "held"].includes(review.status) && (
+      {!readOnly && view.role === "Accounting" && ["submitted", "held"].includes(review.status) && (
         <>
           {barred && <p role="status">You prepared or submitted this PO. Another Accounting colleague must approve it.</p>}
           {insufficient && <p role="status">The PO gross exceeds the uncommitted allocation. Approval waits for sufficient budget.</p>}
@@ -119,7 +119,7 @@ export function PoAccountingPanel({ po, view }: { po: PurchasingRecord; view: Pu
           </div>
         </>
       )}
-      {view.role === "Accounting" && review.status === "approved" && (
+      {!readOnly && view.role === "Accounting" && review.status === "approved" && (
         <div className="button-row">
           {button("revokePo", sendingLocked)}
           {po.issuance?.status === "prepared" && <p>Procurement has prepared this PO to send. They must confirm sending or cancel with a Not sent declaration before revocation.</p>}
@@ -134,7 +134,7 @@ export function PoAccountingPanel({ po, view }: { po: PurchasingRecord; view: Pu
             <p><strong>Approval v{approval.version}</strong> · {approval.actor.name} · {when(approval.at)}{approval.id === review.approvalId ? " · Current" : " · Historical"}</p>
             <p>Approved PDF: {approval.archiveState || "Pending"}. {approval.message}</p>
             {approval.archiveState === "complete" && approval.archiveId && <Link className="text-link" target="_blank" href={`/api/approved-purchase-orders/${approval.archiveId}`}>Open approved PDF v{approval.version}</Link>}
-            {view.role === "Accounting" && approval.archiveId && ["failed", "paused"].includes(approval.archiveState || "") && (
+            {!readOnly && view.role === "Accounting" && approval.archiveId && ["failed", "paused"].includes(approval.archiveState || "") && (
               <button type="button" className="button secondary" disabled={busy} onClick={() => open("retryPoArchive", approval.archiveId || undefined)}>Retry approved PDF v{approval.version}</button>
             )}
           </div>
@@ -145,7 +145,7 @@ export function PoAccountingPanel({ po, view }: { po: PurchasingRecord; view: Pu
           events.map((event) => <p key={event.id}><strong>{labels[event.action as AccountingAction] || event.action}</strong> · {event.actor.name} ({event.actor.activeRole}) · {when(event.at)}{event.reason ? ` · ${event.reason}` : ""}</p>)
         }</RecentHistory>
       </section>}
-      <RecordModal open={!!pending} title={pending ? labels[pending.input.type] : "PO review"} onClose={() => { if (!busy) setPending(null); }}>
+      <RecordModal open={!readOnly && !!pending} title={pending ? labels[pending.input.type] : "PO review"} onClose={() => { if (!busy) setPending(null); }}>
         {pending && <>
           <p><strong>{po.ref}</strong> · {po.body.fields.vendorName}</p>
           {facts}

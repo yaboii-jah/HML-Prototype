@@ -4,6 +4,7 @@ import { archivedProof, isExternalPayment, proofAssigned, requiresPMReview } fro
 import { creditOverdue } from "./credit-terms.ts";
 import { coordinationBalance, coordinationEligible, coordinationWarning } from "./payment-coordination.ts";
 import { procurementReady } from "./request-archive.ts";
+import { procurementHref } from "./purchasing/procurement.ts";
 import { paidTotal, poItems, poTotal, schedulableFor } from "./selectors.ts";
 import { reviewIsCurrent } from "./stock-suitability.ts";
 import { requestSourcing, transferDocumentGaps, transferUnscheduled } from "./stock-transfers.ts";
@@ -29,7 +30,7 @@ export function workflowActions(state: DemoSnapshot, requestId?: string): Workfl
     const readyForSourcing = Boolean(procurementReady(request));
     const requestBlocker = readyForSourcing ? "" : request.correction ? "Complete the requested MRF correction and review." : request.status !== "approved" ? "Awaiting MRF approval." : "Archive the approved MRF.";
     if (request.status === "approved" && request.archive?.status === "pending") add("archive-request", reviewRole, request, "Archive approved MRF", requestHref, request.archive.error || "Complete the approved request archive", "", request.siteId, !!request.archive.error);
-    if (request.status === "approved" && request.items.some(i => requestSourcing(state, request, i).unassigned > 0)) add("source-request", "Procurement", request, "Source materials", `${requestHref}/quotes`, "Compare available site stock and supplier quotations", requestBlocker);
+    if (request.status === "approved" && request.items.some(i => requestSourcing(state, request, i).unassigned > 0)) add("source-request", "Procurement", request, "Source materials", procurementHref(request.id, "stock"), "Compare available site stock and supplier quotations", requestBlocker);
     for (const po of state.pos.filter(p => p.mrfId === request.id && p.status !== "rejected")) {
       const poHref = `/purchase-orders/${po.id}`, accountingHref = `/accounting/${po.id}`;
       if (["draft", "returned"].includes(po.status)) { add("prepare-po", "Procurement", po, "Prepare PO", poHref, po.reviewReason || "Review and submit the purchase order", requestBlocker, request.siteId, po.status === "returned"); continue; }

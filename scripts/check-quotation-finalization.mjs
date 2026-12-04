@@ -249,7 +249,7 @@ async function checkFinalization({
       },
     }),
   ).quoteId;
-  const path = `/requests/${mrf}/quotes/${quote}`;
+  const path = `/requests/${mrf}/procurement?step=review&quote=${quote}`;
   await browser.navigate(path);
   await browser.wait(
     "return !!document.querySelector('.quotation-originals input[type=file]')",
@@ -546,10 +546,10 @@ async function checkFinalization({
     "Start quotation revision",
   );
   await browser.wait(
-    `return location.pathname.startsWith('/requests/${mrf}/quotes/')&&!location.pathname.endsWith('${quote}')&&!!document.querySelector('input[name=ref]')`,
+    `const selected=new URLSearchParams(location.search).get('quote');return selected&&selected!=='${quote}'&&!!document.querySelector('[data-active-quotation-id="'+selected+'"] input[name=ref]')`,
   );
   const replacement = await browser.run(
-    "return location.pathname.split('/').at(-1)",
+    "return new URLSearchParams(location.search).get('quote')",
   );
   let replacementSaved = await current(replacement);
   assert.equal(replacementSaved.checked, false);
@@ -642,7 +642,7 @@ async function checkFinalization({
   // Reader sees frozen evidence; Site remains denied even on its assigned MRF.
   await logout(second);
   await login(second, accounts[2]);
-  await second.navigate(`/requests/${mrf}/quotes/${replacement}`);
+  await second.navigate(`/requests/${mrf}/procurement?step=review&quote=${replacement}`);
   await second.wait("return !!document.querySelector('.quotation-revision')");
   assert.equal(
     await second.run(
@@ -683,10 +683,10 @@ async function checkFinalization({
     "Start quotation revision",
   );
   await browser.wait(
-    `return !location.pathname.endsWith('${replacement}')&&!!document.querySelector('input[name=ref]')`,
+    `const selected=new URLSearchParams(location.search).get('quote');return selected&&selected!=='${replacement}'&&!!document.querySelector('[data-active-quotation-id="'+selected+'"] input[name=ref]')`,
   );
   const pending = await browser.run(
-    "return location.pathname.split('/').at(-1)",
+    "return new URLSearchParams(location.search).get('quote')",
   );
   await confirmSource(browser);
   await click(browser, "Confirm saved financial review and PHP");

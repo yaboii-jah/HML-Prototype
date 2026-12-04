@@ -28,7 +28,8 @@ export async function checkSupplierDirectory({ browser, second, client, login, l
   const id = await browser.run("return location.pathname.split('/').at(-1)");
   await login(second, staff[1]);
   await second.navigate(`/suppliers/${id}`);
-  await second.wait(`return document.querySelector('h1')?.textContent===${JSON.stringify(name)}&&!document.querySelector('.page-header .secondary').disabled`);
+  const editButton = "const edit=[...document.querySelectorAll('.page-header button')].find(button=>button.textContent==='Edit supplier');";
+  await second.wait(editButton + `return document.querySelector('h1')?.textContent===${JSON.stringify(name)}&&!!edit&&!edit.disabled`);
   const session = await sessionCookie(second);
   const claims = await client.auth.getClaims(session.access_token);
   assert.equal(claims.error, null);
@@ -45,7 +46,8 @@ export async function checkSupplierDirectory({ browser, second, client, login, l
     assert.equal(result.error, null);
     return result.data.supplier;
   };
-  await browser.click('.page-header .secondary');
+  await browser.wait(editButton + "return !!edit&&!edit.disabled");
+  await browser.run(editButton + "edit.click()");
   await browser.wait("return !!document.querySelector('.record-dialog[open] input[name=phone]')");
   await browser.fill('input[name=phone]', 'Preserved phone');
   for (const address of ['Newer address', 'Another intervening address']) {
@@ -110,7 +112,8 @@ export async function checkSupplierDirectory({ browser, second, client, login, l
   await browser.wait("return location.pathname==='/projects'");
   await logout(browser);
   // Revocation clears an open dirty supplier editor and denies the old actor.
-  await second.click('.page-header .secondary');
+  await second.wait(editButton + "return !!edit&&!edit.disabled");
+  await second.run(editButton + "edit.click()");
   await second.wait("return !!document.querySelector('input[name=phone]')");
   await second.fill('input[name=phone]', 'Revoked dirty input');
   await sql(`update public.profiles set is_active=false where user_id='${staff[1].id}';`);

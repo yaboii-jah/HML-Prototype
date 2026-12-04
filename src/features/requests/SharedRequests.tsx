@@ -1,4 +1,5 @@
 "use client";
+import { procurementHref } from "@/src/domain/purchasing/procurement";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -116,7 +117,6 @@ function RequestDetail({ saved, data, lifecycle }: { saved: SavedMrf; data: Requ
   if (editable && revision) previewQuery.set("attachmentRevision", revision);
   const preview = formPath ? { href: formPath, download: `${formPath}?download=1` } : revision && !saved.procurementReady
     ? { href: `/api/mrf-documents/${saved.id}/preview?${previewQuery}` } : undefined;
-  const purchasingHref = `/requests/${saved.id}/purchasing`;
   const sitePersonnel = data.role === "Site Personnel";
   const latestDecision = saved.history.findLast(event => ["return", "reject", "correction_opened"].includes(event.action));
   const fields = [
@@ -131,7 +131,7 @@ function RequestDetail({ saved, data, lifecycle }: { saved: SavedMrf; data: Requ
       <RecordHeader backHref="/requests" backLabel="Material requests" eyebrow={projectName ?? ""} title={saved.ref}
         badges={<Badge value={saved.status}>{mrfStatusLabel(saved)}</Badge>} />
     </div>
-    {data.role === "Procurement" && <ProcurementSourcing saved={saved} />}
+    {!sitePersonnel && <ProcurementSourcing saved={saved} canSourceStock={data.role === "Procurement"} />}
     <RequestLifecycle {...monitoring} />
     <div className="mrf-detail-grid">
       <section className="panel" aria-labelledby="mrf-general-heading">
@@ -174,29 +174,22 @@ function RequestDetail({ saved, data, lifecycle }: { saved: SavedMrf; data: Requ
       <Link className="button primary" href={`/requests/${saved.id}/edit`}>Edit MRF</Link>
     </section>}
     <MrfReview saved={saved} role={data.role} readOnly={sitePersonnel} />
-    {!sitePersonnel && data.role !== "Procurement" && (
-      <div className="form-actions">
-        <Link className="button secondary" href={`/requests/${saved.id}/quotes`}>Supplier quotations</Link>
-        <Link className="button secondary" href={purchasingHref}>Comparisons and purchasing</Link>
-      </div>
-    )}
   </div>;
 }
 
-function ProcurementSourcing({ saved }: { saved: SavedMrf }) {
-  const requestHref = `/requests/${saved.id}`;
+function ProcurementSourcing({ saved, canSourceStock }: { saved: SavedMrf; canSourceStock: boolean }) {
   const pause = saved.correctionKind ? "Sourcing changes are paused until the correction is approved and archived."
     : saved.status === "approved" ? "Sourcing changes are paused until the approved PDFs finish archiving."
       : "Sourcing starts after Project Manager approval and archiving.";
 
   return <section className="panel mrf-procurement" aria-labelledby="procurement-heading">
     <h2 id="procurement-heading">Procurement</h2>
-    {!saved.procurementReady && <p role="status">{pause}</p>}
+    {canSourceStock && !saved.procurementReady && <p role="status">{pause}</p>}
     <nav className="button-row" aria-label="Procurement actions">
-      <Link className="button secondary" href={`/stock-transfers/source/${saved.id}`} prefetch={false}>Check site stock</Link>
-      <Link className="button secondary" href={`${requestHref}/quotes`} prefetch={false}>Upload &amp; review</Link>
-      <Link className="button secondary" href={`${requestHref}/purchasing#compare-and-award`} prefetch={false}>Compare &amp; award</Link>
-      <Link className="button secondary" href={`${requestHref}/purchasing#po-preparation`} prefetch={false}>PO preparation</Link>
+      {canSourceStock && <Link className="button secondary" href={procurementHref(saved.id, "stock")} prefetch={false}>Check site stock</Link>}
+      <Link className="button secondary" href={procurementHref(saved.id, "review")} prefetch={false}>{canSourceStock ? "Upload & review" : "Supplier quotations"}</Link>
+      <Link className="button secondary" href={procurementHref(saved.id, "compare")} prefetch={false}>Compare &amp; award</Link>
+      <Link className="button secondary" href={procurementHref(saved.id, "po")} prefetch={false}>PO preparation</Link>
     </nav>
   </section>;
 }

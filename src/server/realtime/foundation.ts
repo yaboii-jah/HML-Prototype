@@ -9,6 +9,7 @@ import { quotationsView } from "@/src/server/quotations/drafts";
 import { supplierView } from "@/src/server/suppliers/suppliers";
 import { sameApplicationOrigin } from "../request-origin.ts";
 import { purchasingView, purchasingDirectory } from "@/src/server/purchasing/purchasing";
+import { procurementView } from "@/src/server/purchasing/procurement";
 import { quotationActor } from "@/src/server/quotations/drafts";
 import { serviceRpc } from "@/src/server/auth/service-rpc";
 
@@ -49,6 +50,13 @@ export async function foundationResponse(request: Request, credentials = false) 
         accessToken: token.access_token, expiresAt: token.expires_at });
     }
     const query = new URL(request.url).searchParams, view = query.get("view");
+    if (view === "procurement") {
+      if (session.activeRole === "Site Personnel") return json({ error: "Procurement access denied." }, 403);
+      const id = query.get("mrfId");
+      if (!id || !UUID_PATTERN.test(id)) return json({ error: "Valid MRF required." }, 400);
+      const data = await procurementView(id);
+      return data ? json({ session, view: { kind: "procurement", data } }) : json({ error: "Request unavailable." }, 404);
+    }
     if (view==='inventory') {
       const selection=parseInventoryQuery(query.get('mode'),query.get('projectId'),query.get('target'));
       if (!selection) return json({ error:'Invalid inventory selection.' },400);

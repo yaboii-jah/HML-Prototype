@@ -328,6 +328,8 @@ Unit 3.2 implements this model on the migration branch; verified local/CI/stagin
 
 Disabled provider endpoints preserve their JSON error contracts: invalid application sessions receive `401`, while authenticated unavailable operations receive `503`. They perform no request-body or provider work before returning.
 
+The MRF Procurement workspace and its live view require a current non-Site Personnel role. They reuse the purchasing projection for quotation and PO reads and include the stock planner and sourcing lifecycle only for Procurement. Quotation selection resolves against offers belonging to the current MRF. Authorized staff use their dedicated record pages for later operations such as Accounting decisions or transfer receipt.
+
 ## Realtime Updates
 
 Realtime public access is disabled; explicit public-channel rejection and anonymous private-channel denial were verified. The existing tooling token lacks the separate Realtime-configuration permission; its management-API check is not evidence for that setting.

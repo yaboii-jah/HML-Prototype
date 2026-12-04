@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { quotationCommandAction } from "@/app/(workspace)/requests/[id]/quotes/actions";
+import { quotationCommandAction } from "@/app/(workspace)/requests/[id]/procurement/actions";
 import { useFoundationRealtime } from "@/src/app-state/FoundationRealtime";
 import type { QuoteInput } from "@/src/domain/quotations/drafts";
 

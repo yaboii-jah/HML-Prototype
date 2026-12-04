@@ -1,11 +1,13 @@
 "use client";
 import { RecentHistory } from "@/src/components/ui/RecentHistory";
+import { MrfDisclosureChevron } from "@/src/features/requests/MrfDisclosureChevron";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useFoundationRealtime } from "@/src/app-state/FoundationRealtime";
 import { PageHeader, Field, Badge } from "@/src/components/ui/Primitives";
-import { RecordModal } from "@/src/components/ui/RecordModal";
+import { RecordModal, RecordModalVisibility } from "@/src/components/ui/RecordModal";
+import { PdfDocumentViewer } from "@/src/components/PdfDocumentViewer";
 import { demandTotals } from "@/src/domain/demand/quantities";
 import {
   comparisonSnapshot,
@@ -21,6 +23,7 @@ import type {
   PurchasingView,
 } from "@/src/domain/purchasing/contracts";
 import { PO_FIELDS } from "@/src/domain/purchasing/contracts";
+import { procurementHref } from "@/src/domain/purchasing/procurement";
 import { OrderEditor } from "./OrderEditor";
 import { PoAccountingPanel } from "./PoAccountingPanel";
 import { PoIssuancePanel } from "./PoIssuancePanel";
@@ -37,6 +40,8 @@ type Editor = {
   saved?: PurchasingRecord;
   base: Base;
   rebind: boolean;
+  splitItem?: string;
+  stage?: "compare" | "po";
 };
 type Decision = {
   type: "cancel" | "reopen" | "convert" | "checkPo";
@@ -45,6 +50,7 @@ type Decision = {
   base: Base;
   familyVersion?: string;
   supplierId?: string;
+  stage?: "compare" | "po";
 };
 const stamp = (view: PurchasingView): Base => ({
   expectedVersion: view.version,
@@ -79,7 +85,7 @@ function SavedRecord({
         Quotation:{" "}
         <Link
           className="text-link"
-          href={`/requests/${record.mrfId}/quotes/${record.quoteId}`}
+          href={procurementHref(record.mrfId, "review", { quote: record.quoteId })}
         >
           {quote?.body.ref || "Retained source"} · revision{" "}
           {quote?.revision?.number}
@@ -206,9 +212,17 @@ function SavedRecord({
 export function PurchasingWorkspace({
   initial,
   poId,
+  workspace,
 }: {
   initial: PurchasingView;
   poId?: string;
+  workspace?: {
+    stage: "compare" | "po";
+    openPo: (id: string) => void;
+    closePo: () => void;
+    openQuote: (id?: string) => void;
+    openStock: () => void;
+  };
 }) {
   const live = useFoundationRealtime(),
     router = useRouter(),
@@ -221,10 +235,11 @@ export function PurchasingWorkspace({
   const request = view.quotations.request;
   const [editor, setEditor] = useState<Editor | null>(null),
     [decision, setDecision] = useState<Decision | null>(null);
-  const [quoteId, setQuoteId] = useState(""),
-    [selections, setSelections] = useState<
-      { itemId: string; quoteId: string; lineId: string }[]
-    >([]);
+  const [splitItemId, setSplitItemId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ id: string; ref: string; version: string } | null>(null);
+  const [selections, setSelections] = useState<
+    { itemId: string; quoteId: string; lineId: string }[]
+  >([]);
   const [reportIdentity, setReportIdentity] = useState<{
     command: Omit<PurchasingCommand, "requestId">;
     requestId: string;
@@ -241,9 +256,6 @@ export function PurchasingWorkspace({
   if (!request) return <p>MRF unavailable.</p>;
   const editable = view.role === "Procurement",
     eligible = view.quotations.quotes.filter((q) => q.revision?.eligible);
-  const selectedQuote = view.quotations.quotes.find(
-    (q) => q.id === (quoteId || eligible[0]?.id),
-  );
   const selectedPo = poId
     ? view.records.find((r) => r.id === poId && r.kind === "po")
     : null;
@@ -272,7 +284,7 @@ export function PurchasingWorkspace({
       editor.familyVersion !== editorQuote?.family?.version);
   let comparison = null,
     comparisonError = "";
-  if (!poId)
+  if (workspace)
     try {
       comparison = comparisonSnapshot(
         view,
@@ -286,20 +298,31 @@ export function PurchasingWorkspace({
           ? error.message
           : "Review comparison selections.";
     }
-  const openEditor = (record?: PurchasingRecord) => {
+  const splitItem = comparison?.items.find(item => item.id === splitItemId);
+  const openEditor = (record?: PurchasingRecord, offer?: { quoteId: string; lineId: string; itemId: string }) => {
     const quote = view.quotations.quotes.find(
-      (q) => q.id === (record?.quoteId || selectedQuote?.id),
+      (q) => q.id === (record?.quoteId || offer?.quoteId),
     );
     if (!quote?.family) return;
+    const body = structuredClone(record?.body || initialOrderBody(quote));
+    if (offer && !body.lines.some(line => line.sourceLineId === offer.lineId)) {
+      body.lines.push({
+        id: crypto.randomUUID(), sourceLineId: offer.lineId, itemId: offer.itemId,
+        offeredQuantity: "", quantity: "", fixedDiscount: "", discountReason: "", discountConfirmed: false,
+      });
+    }
     operation.reviewed();
+    if (offer) setSplitItemId(null);
     setEditor({
       id: record?.id || crypto.randomUUID(),
       quoteId: quote.id,
       familyVersion: quote.family.version,
-      body: structuredClone(record?.body || initialOrderBody(quote)),
+      body,
       saved: record,
       base: stamp(view),
       rebind: false,
+      splitItem: offer?.itemId,
+      stage: workspace?.stage,
     });
   };
   const changeQuote = (id: string) => {
@@ -354,12 +377,15 @@ export function PurchasingWorkspace({
       expectedFamily: editor.familyVersion,
       body: editor.body,
     });
-    if (result?.ok) setEditor(null);
+    if (result?.ok) {
+      setEditor(null);
+      if (editor.splitItem) setSplitItemId(editor.splitItem);
+    }
   };
   const act = (type: Decision["type"], record: PurchasingRecord) => {
     operation.reviewed();
     const quote = view.quotations.quotes.find((q) => q.id === record.quoteId);
-    setDecision({ type, record, reason: "", base: stamp(view), familyVersion: quote?.family?.version });
+    setDecision({ type, record, reason: "", base: stamp(view), familyVersion: quote?.family?.version, stage: workspace?.stage });
   };
   const runDecision = async () => {
     if (!decision || decisionLocked) return;
@@ -375,8 +401,10 @@ export function PurchasingWorkspace({
     });
     if (result?.ok) {
       setDecision(null);
-      if (decision.type === "convert")
-        router.push(`/purchase-orders/${result.targetId}`);
+      if (decision.type === "convert" && result.targetId) {
+        if (workspace) workspace.openPo(result.targetId);
+        else router.push(`/purchase-orders/${result.targetId}`);
+      }
     }
   };
   const saveComparison = async () => {
@@ -450,34 +478,80 @@ export function PurchasingWorkspace({
         )}
       </div>
     );
+  const recordStatus = (record: PurchasingRecord) => record.review?.status === "rejected" ? "rejected"
+    : record.state === "active" ? record.review?.status || record.state : record.state;
+  const comparisonTable = workspace && comparison && (
+    <div className="table-frame embedded purchasing-comparison-table procurement-comparison-grid" role="region" aria-label="Material price comparison" tabIndex={0}>
+    <table>
+      <thead>
+        <tr>
+          <th>Material</th>
+          {comparison.sources.map((s) => (
+            <th key={s.quoteId} scope="col">{s.supplierName}<small>{s.ref}</small>
+              <button type="button" className="text-link" onClick={() => workspace.openQuote(s.quoteId)}>Quotation details</button>
+            </th>
+          ))}
+          {editable && <th scope="col">Award choices</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {comparison.items.map((item) => (
+          <tr key={item.id}>
+            <th scope="row">
+              {item.name}
+              <small>{item.unassigned} {item.unit} unassigned · {item.purchase} {item.unit} to purchase</small>
+            </th>
+            {comparison.sources.map((source) => {
+              const offer = item.offers.find(
+                (o) => o.quoteId === source.quoteId,
+              );
+              return (
+                <td key={source.quoteId}>
+                  {offer ? (
+                    <>
+                      {`PHP ${offer.price} / ${item.unit}`}{" "}
+                      {offer.lowest && (
+                        <Badge value="Lowest material price" />
+                      )}
+                      <small>
+                        Comparison amount: {php(offer.amount)}
+                      </small>
+                      <small>
+                        Quoted capacity {offer.capacity} {item.unit}
+                        {!offer.sufficient &&
+                          " · Insufficient for remaining demand"}
+                      </small>
+                    </>
+                  ) : (
+                    "No selected offer"
+                  )}
+                </td>
+              );
+            })}
+            {editable && <td><button type="button" className="button secondary"
+              disabled={!item.offers.length || operation.busy} onClick={() => setSplitItemId(item.id)}>Split quantity</button></td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  );
   return (
     <div className="purchasing-workspace">
-      <Link
+      {!workspace && <><Link
         className="back-link"
-        href={
-          poId
-            ? `/requests/${request.id}/purchasing`
-            : `/requests/${request.id}`
-        }
+        href={procurementHref(request.id, "compare")}
       >
-        {poId ? "Back to comparisons and awards" : "Back to material request"}
+        Back to comparisons and awards
       </Link>
       <PageHeader
-        title={selectedPo?.ref || `${request.ref} · Purchasing`}
-        description={
-          poId
-            ? "PO preparation and Accounting review"
-            : "Compare eligible offers, confirm supplier quantities and prepare PO drafts."
-        }
-        actions={
-          <Link
-            className="button secondary"
-            href={`/requests/${request.id}/quotes`}
-          >
-            Supplier quotations
-          </Link>
-        }
-      />
+        title={selectedPo?.ref || "Purchase order"}
+        description={["PO preparation and Accounting review", request.ref, selectedPo?.body.fields.vendorName].filter(Boolean).join(" · ")}
+        actions={<>
+          <Link className="button secondary" href={procurementHref(request.id, "review")}>Supplier quotations</Link>
+          <Link className="button secondary" href="/purchase-orders">Purchase orders</Link>
+        </>}
+      /></>}
       {operation.error && !editor && !decision && (
         <p className="field-error" role="alert">
           {operation.error}
@@ -490,16 +564,39 @@ export function PurchasingWorkspace({
           remain held; new purchasing preparation is paused.
         </p>
       )}
-      {!poId && (
+      {workspace?.stage === "compare" && (
         <>
           <section className="panel" id="compare-and-award" data-sticky-heading>
-            <h2>Demand and current offers</h2>
-            {editable && <Link className="button secondary" href={`/stock-transfers/source/${request.id}`}>Source project stock</Link>}
+            <div className="purchasing-section-heading">
+              <h2>Compare &amp; award</h2>
+              {editable && <button className="button secondary" onClick={workspace.openStock}>Source project stock</button>}
+            </div>
+            {comparison && <div className="procurement-materials">
+              {comparison.items.map(item => <article key={item.id}>
+                <header className="purchasing-section-heading">
+                  <div><h3>{item.name}</h3><p>{item.unassigned} {item.unit} unassigned · {item.purchase} {item.unit} to purchase</p></div>
+                  {editable && <button type="button" className="button secondary" disabled={!item.offers.length || operation.busy}
+                    onClick={() => setSplitItemId(item.id)}>Split quantity</button>}
+                </header>
+                {item.offers.length > 0 ? <ul className="procurement-offers">
+                  {item.offers.map(offer => {
+                    const source = comparison.sources.find(source => source.quoteId === offer.quoteId);
+                    return <li key={offer.lineId}>
+                      <strong>{source?.supplierName}<small>{source?.ref}</small></strong>
+                      <span>PHP {offer.price} / {item.unit}{offer.lowest && <small>Lowest material price</small>}</span>
+                      <span>{offer.capacity} {item.unit} quoted</span>
+                      <button className="text-link" onClick={() => workspace.openQuote(offer.quoteId)}>Review quotation</button>
+                    </li>;
+                  })}
+                </ul> : <p>No eligible offer for this material.</p>}
+              </article>)}
+            </div>}
+            {comparisonTable}
             <p className="helper-note">
               Remaining to purchase excludes POs, suitability holds and
               transfers. Unassigned also excludes saved supplier awards.
             </p>
-            <div className="table-frame embedded">
+            <div className="table-frame embedded" role="region" aria-label="Demand by material" tabIndex={0}>
               <table>
                 <thead>
                   <tr>
@@ -518,10 +615,10 @@ export function PurchasingWorkspace({
                     )
                       return (
                         <tr key={item.id}>
-                          <td>
+                          <th scope="row">
                             {item.name}
                             <small>{item.unit}</small>
-                          </td>
+                          </th>
                           <td>{item.quantity || "Not recorded"}</td>
                           <td>Unavailable</td>
                           <td>Unavailable</td>
@@ -534,10 +631,10 @@ export function PurchasingWorkspace({
                     );
                     return (
                       <tr key={item.id}>
-                        <td>
+                        <th scope="row">
                           {item.name}
                           <small>{item.unit}</small>
-                        </td>
+                        </th>
                         <td>{total.requested}</td>
                         <td>{total.purchase}</td>
                         <td>{total.unassigned}</td>
@@ -551,12 +648,15 @@ export function PurchasingWorkspace({
                 </tbody>
               </table>
             </div>
+            {!!eligible.length && <h3 className="purchasing-offers-heading">Eligible supplier offers ({eligible.length})</h3>}
             {eligible.map((quote) => (
-              <details key={quote.id} className="purchasing-source">
+              <details key={quote.id} className="purchasing-source purchasing-disclosure">
                 <summary>
-                  {quote.body.supplierName} · {quote.body.ref} · revision{" "}
-                  {quote.revision?.number}
+                  <MrfDisclosureChevron />
+                  <span><strong>{quote.body.supplierName}</strong> · {quote.body.ref} · revision {quote.revision?.number}</span>
                 </summary>
+                <div className="purchasing-source-content">
+                <button className="text-link" onClick={() => workspace.openQuote(quote.id)}>Open supplier quotation</button>
                 <p>
                   Full quotation: gross PHP{" "}
                   {quote.financial?.calculation?.gross}; EWT goods PHP{" "}
@@ -621,21 +721,13 @@ export function PurchasingWorkspace({
                               s.quoteId === quote.id && s.itemId === item.id,
                           )?.lineId || ""
                         }
-                        onChange={(e) =>
-                          setSelections([
-                            ...selections.filter(
-                              (s) =>
-                                !(
-                                  s.quoteId === quote.id && s.itemId === item.id
-                                ),
-                            ),
-                            {
-                              quoteId: quote.id,
-                              itemId: item.id,
-                              lineId: e.target.value,
-                            },
-                          ])
-                        }
+                        onChange={(event) => {
+                          const lineId = event.target.value;
+                          setSelections(current => [
+                            ...current.filter(selection => selection.quoteId !== quote.id || selection.itemId !== item.id),
+                            ...(lineId ? [{ quoteId: quote.id, itemId: item.id, lineId }] : []),
+                          ]);
+                        }}
                       >
                         <option value="">
                           Choose one offer for comparison
@@ -650,64 +742,16 @@ export function PurchasingWorkspace({
                     </Field>
                   );
                 })}
+                </div>
               </details>
             ))}
-            {comparisonError && <p role="status">{comparisonError}</p>}
-            {comparison && (
-              <div className="table-frame embedded">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Material</th>
-                      {comparison.sources.map((s) => (
-                        <th key={s.quoteId}>{s.supplierName}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {comparison.items.map((item) => (
-                      <tr key={item.id}>
-                        <td>
-                          {item.name}
-                          <small>
-                            Per {item.unit}; VAT included where applicable
-                          </small>
-                        </td>
-                        {comparison!.sources.map((source) => {
-                          const offer = item.offers.find(
-                            (o) => o.quoteId === source.quoteId,
-                          );
-                          return (
-                            <td key={source.quoteId}>
-                              {offer ? (
-                                <>
-                                  {`PHP ${offer.price}`}{" "}
-                                  {offer.lowest && (
-                                    <Badge value="Lowest material price" />
-                                  )}
-                                  <small>
-                                    Comparison amount: {php(offer.amount)}
-                                  </small>
-                                  <small>
-                                    Quoted capacity {offer.capacity} {item.unit}
-                                    {!offer.sufficient &&
-                                      " · Insufficient for remaining demand"}
-                                  </small>
-                                </>
-                              ) : (
-                                "No selected offer"
-                              )}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            {comparisonError && <div className="purchasing-comparison-status" role="status">
+              <p className="mb-1">{comparisonError}</p>
+              {selections.length > 0 && <button type="button" className="text-link" onClick={() => setSelections([])}>Clear comparison choices</button>}
+              {!eligible.length && <button className="text-link" onClick={() => workspace.openQuote()}>Review supplier quotations</button>}
+            </div>}
             {editable && (
-              <div className="button-row">
+              <div className="button-row purchasing-comparison-save">
                 <button
                   className="button secondary"
                   disabled={operation.busy || (!comparison && !reportIdentity)}
@@ -732,97 +776,60 @@ export function PurchasingWorkspace({
               </div>
             )}
           </section>
-          {editable && (
-            <section className="panel">
-              <h2>Confirm supplier awards</h2>
-              <p>
-                Choose quantities explicitly. Saving an award allocates demand
-                immediately; it does not reserve a budget.
-              </p>
-              <Field label="Eligible supplier quotation">
-                <select
-                  value={selectedQuote?.id || ""}
-                  onChange={(e) => setQuoteId(e.target.value)}
-                >
-                  <option value="">Choose eligible quotation</option>
-                  {eligible.map((q) => (
-                    <option key={q.id} value={q.id}>
-                      {q.body.supplierName} · {q.body.ref} · r
-                      {q.revision?.number}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              {selectedQuote &&
-              view.records.some(
-                (r) =>
-                  r.state === "active" &&
-                  (r.familyId
-                    ? r.familyId === selectedQuote.family?.id
-                    : selectedQuote.supplierId !== null && r.supplierId === selectedQuote.supplierId),
-              ) ? (
-                <p>
-                  An active award or PO exists for this supplier. Edit it below.
-                </p>
-              ) : (
-                <button
-                  className="button primary"
-                  disabled={
-                    operation.busy || !selectedQuote?.revision?.eligible
-                  }
-                  onClick={() => openEditor()}
-                >
-                  Prepare supplier award
-                </button>
-              )}
-            </section>
-          )}
         </>
       )}
-      {!poId && (
-        <section className="panel" id="po-preparation" aria-labelledby="po-preparation-heading" data-sticky-heading>
-          <h2 id="po-preparation-heading">PO preparation</h2>
-          {view.records.length === 0 && <p>No supplier awards or purchase orders yet.</p>}
+      <div hidden={workspace?.stage === "compare"}>
+      {workspace && !poId && (
+        <section className="purchasing-section-heading" id="po-preparation" aria-labelledby="po-preparation-heading" data-sticky-heading>
+          <div><h2 id="po-preparation-heading">PO preparation</h2>
+          {view.records.length === 0 && <p>Saved awards and purchase orders will appear here.</p>}</div>
+          <Link className="button secondary" href="/purchase-orders">Purchase orders</Link>
         </section>
       )}
-      {(poId ? (selectedPo ? [selectedPo] : []) : view.records).map(
-        (record) => (
-          <section className="panel" key={record.id}>
+      {workspace?.stage === "po" && poId && <button className="text-link procurement-back-to-list" onClick={workspace.closePo}>Back to this MRF’s purchase orders</button>}
+      {workspace && !poId ? <div className="panel procurement-po-list">
+        {view.records.map(record => <div className="procurement-po-row" key={record.id}>
+          {record.kind === "po"
+            ? <button className="text-link" onClick={() => workspace.openPo(record.id)}>{record.ref} <small>{record.body.fields.vendorName}</small></button>
+            : <strong>{view.quotations.quotes.find(quote => quote.id === record.quoteId)?.body.supplierName || "Supplier"} award</strong>}
+          <Badge value={recordStatus(record)} />
+          {record.kind === "award" && <>
+            <details className="purchasing-disclosure">
+              <summary><MrfDisclosureChevron />Saved quantities and terms</summary>
+              <SavedRecord record={record} view={view} />
+            </details>
+            {recordActions(record)}
+          </>}
+        </div>)}
+      </div> : selectedPo && (
+          <section className="panel" key={selectedPo.id}>
             <div className="panel-heading">
-              <h2>
-                {record.ref ||
-                  `${view.quotations.quotes.find((q) => q.id === record.quoteId)?.body.supplierName || "Supplier"} award`}
-              </h2>
-              <Badge value={record.review?.status === "rejected" ? "rejected" : record.state === "active" ? record.review?.status || record.state : record.state} />
+              <h2>{selectedPo.ref || "PO draft"}</h2>
+              <Badge value={recordStatus(selectedPo)} />
             </div>
-            <SavedRecord record={record} view={view} />
-            {record.kind === "po" && (poId
-              ? <><PoAccountingPanel po={record} view={view} /><PoIssuancePanel po={record} view={view} /></>
-              : <Link className="text-link" href={`/accounting/${record.id}`}>Open PO review</Link>)}
-            {record.kind === "po" && (
-              <div className="button-row">
-                <Link
+            <SavedRecord record={selectedPo} view={view} />
+            <RecordModalVisibility.Provider value={workspace ? workspace.stage === "po" : true}>
+              <PoAccountingPanel po={selectedPo} view={view} readOnly={!!workspace && !editable} />
+            </RecordModalVisibility.Provider>
+            {!workspace && <PoIssuancePanel po={selectedPo} view={view} />}
+            <div className="button-row">
+                {workspace ? <button className="button secondary" onClick={() => setPreview({ id: selectedPo.id, ref: selectedPo.ref || "PO draft", version: selectedPo.version })}>
+                  Preview saved PO
+                </button> : <a
                   className="button secondary"
-                  href={`/purchase-orders/${record.id}`}
-                >
-                  Open purchase order
-                </Link>
-                <a
-                  className="button secondary"
-                  href={`/api/purchase-order-drafts/${record.id}/preview?version=${record.version}`}
+                  href={`/api/purchase-order-drafts/${selectedPo.id}/preview?version=${selectedPo.version}`}
                   target="_blank"
                   rel="noreferrer"
                 >
                   Preview saved PO
-                </a>
-              </div>
-            )}
-            {recordActions(record)}
+                </a>}
+            </div>
+            {recordActions(selectedPo)}
           </section>
-        ),
       )}
-      {!poId && (
-        <section className="panel">
+      </div>
+      {workspace?.stage === "compare" && (
+        <section className="panel purchasing-anchor" id="saved-comparisons">
           <h2>Saved comparison versions</h2>
           {!view.reports.length && <p>No comparison version saved.</p>}
           {view.reports.map((report) => (
@@ -868,7 +875,7 @@ export function PurchasingWorkspace({
           ))}
         </section>
       )}
-      {poId && view.payments?.records.some(r => r.poId === poId) && <PaymentWorkspace initial={view.payments} poId={poId} embedded />}
+      {!workspace && poId && view.payments?.records.some(r => r.poId === poId) && <PaymentWorkspace initial={view.payments} poId={poId} embedded />}
       <section className="panel">
         <h2>Purchasing history</h2>
         {!view.history.length && <p>No purchasing changes recorded.</p>}
@@ -887,8 +894,36 @@ export function PurchasingWorkspace({
           </div>
         ))}</RecentHistory>
       </section>
+      {workspace && preview && <RecordModal open={workspace.stage === "po" && preview.id === poId}
+        title={`${preview.ref} · Saved PO preview`} onClose={() => setPreview(null)} iconOnlyClose>
+        <div className="mrf-pdf-preview">
+          <PdfDocumentViewer compact fileName={`${preview.ref}.pdf`} sourceUrl={`/api/purchase-order-drafts/${preview.id}/preview?version=${preview.version}`} />
+        </div>
+        <a className="text-link" href={`/api/purchase-order-drafts/${preview.id}/preview?version=${preview.version}`} target="_blank" rel="noreferrer">Open PDF in a new tab</a>
+      </RecordModal>}
+      {workspace && editable && <RecordModal open={workspace.stage === "compare" && !!splitItemId && !editor}
+        title={splitItem ? `Split quantity · ${splitItem.name}` : "Split quantity"} onClose={() => setSplitItemId(null)}>
+        {splitItem ? <>
+          <p>{splitItem.unassigned} {splitItem.unit} unassigned. Save a quantity for each supplier you want to use.</p>
+          <ul className="procurement-offers">
+            {splitItem.offers.map(offer => {
+              const source = view.quotations.quotes.find(quote => quote.id === offer.quoteId);
+              const existing = view.records.find(record => record.state === "active" && source
+                && (record.familyId ? record.familyId === source.family?.id : !!source.supplierId && record.supplierId === source.supplierId));
+              const allocated = existing?.body.lines.find(line => line.itemId === splitItem.id);
+              return <li key={offer.lineId}>
+                <strong>{source?.body.supplierName}<small>{offer.capacity} {splitItem.unit} quoted</small></strong>
+                {allocated && <span>{allocated.quantity} {splitItem.unit} allocated</span>}
+                {existing?.kind === "po" ? <button className="button secondary" onClick={() => workspace.openPo(existing.id)}>Open purchase order</button>
+                  : <button className="button secondary" disabled={operation.busy || !!(existing && existing.quoteId !== offer.quoteId)}
+                    onClick={() => openEditor(existing, { ...offer, itemId: splitItem.id })}>{existing ? "Edit supplier award" : "Prepare supplier award"}</button>}
+              </li>;
+            })}
+          </ul>
+        </> : <p>This material’s comparison is unavailable. Review the current offers before awarding quantities.</p>}
+      </RecordModal>}
       <RecordModal
-        open={!!editor}
+        open={!!editor && editor.stage === workspace?.stage}
         title={
           editor?.saved?.kind === "po"
             ? "Edit PO draft preparation"
@@ -899,7 +934,7 @@ export function PurchasingWorkspace({
             !operation.busy &&
             (!editor || window.confirm("Discard these unsaved order changes?"))
           )
-            setEditor(null);
+            { if (editor?.splitItem) setSplitItemId(editor.splitItem); setEditor(null); }
         }}
       >
         {editor && editorQuote && (
@@ -977,7 +1012,7 @@ export function PurchasingWorkspace({
         )}
       </RecordModal>
       <RecordModal
-        open={!!decision}
+        open={!!decision && decision.stage === workspace?.stage}
         title={
           decision?.type === "convert"
             ? "Create PO from the whole supplier award"

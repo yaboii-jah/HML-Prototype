@@ -30,6 +30,7 @@
 .supplier-upload-detail .quote-group-drop>span{font-size:13px}
 .supplier-upload-detail .quote-group-drop small{display:block;font-size:11px;margin-top:4px;color:var(--muted)}
 .supplier-upload-detail .quote-group-drop .button{flex:none}
+.supplier-upload-detail .quote-group-drop .file-button:has(input:focus-visible){outline:2px solid var(--brand);outline-offset:2px}
 .supplier-upload-detail .is-dragging .quote-group-drop{border-color:var(--brand);background:var(--nav-2)}
 .supplier-upload-files{overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;overscroll-behavior:contain;flex:1;min-height:0;padding:0;margin:0;list-style:none}
 .supplier-upload-files li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);min-height:48px}

@@ -14,8 +14,16 @@ import { parsePaymentsView, type PaymentsView } from "../payments/payments.ts";
 import { parseDeliveriesView, type DeliveriesView } from '../deliveries/contracts.ts';
 import { parseTransferView, type TransferView } from '../transfers/contracts.ts';
 import { parseInventoryView, type InventoryView } from '../inventory/contracts.ts';
+import { parseMonitoringView, type MonitoringView } from '../monitoring/contracts.ts';
+
+export type ProcurementView = {
+  purchasing: PurchasingView;
+  transfers: TransferView | null;
+  lifecycle: MonitoringView<"lifecycle"> | null;
+};
 
 export type FoundationView =
+  | { kind: "procurement"; data: ProcurementView }
   | { kind:'inventory'; data:InventoryView }
   | { kind: 'transfers'; data: TransferView }
   | { kind: 'deliveries'; data: DeliveriesView }
@@ -46,6 +54,16 @@ export function parseRealtimeSession(value: unknown): RealtimeSession | null {
 export function parseFoundationView(value: unknown): FoundationView | null {
   const raw = object(value), data = object(raw?.data);
   if (!raw || !data) return null;
+  if (raw.kind === "procurement") {
+    const purchasing = parsePurchasingView(data.purchasing);
+    const transfers = parseTransferView(data.transfers);
+    const lifecycle = parseMonitoringView("lifecycle", data.lifecycle);
+    if (!purchasing?.quotations.request || purchasing.role === "Site Personnel"
+        || (purchasing.role !== "Procurement" && (transfers || lifecycle))
+        || (data.transfers !== null && !transfers) || (data.lifecycle !== null && !lifecycle)
+        || (transfers?.sourcing && transfers.sourcing.requestId !== purchasing.quotations.request.id)) return null;
+    return { kind: "procurement", data: { purchasing, transfers, lifecycle } };
+  }
   if (raw.kind==='inventory') {
     const parsed=parseInventoryView(data);
     return parsed ? { kind:'inventory',data:parsed } : null;
@@ -104,6 +122,8 @@ export function parseFoundationView(value: unknown): FoundationView | null {
   return null;
 }
 export function foundationViewQuery(pathname: string): string | null {
+  const procurement = /^\/requests\/([^/]+)\/procurement$/.exec(pathname);
+  if (procurement && UUID_PATTERN.test(procurement[1])) return `view=procurement&mrfId=${procurement[1]}`;
   if (pathname==='/inventory') return 'view=inventory&mode=stock';
   if (pathname==='/inventory/usage/new') return 'view=inventory&mode=new';
   const usage=/^\/inventory\/usage\/([^/]+)$/.exec(pathname);
@@ -113,8 +133,6 @@ export function foundationViewQuery(pathname: string): string | null {
     return `view=inventory&mode=material&projectId=${material[1]}&target=${material[2]}`;
   }
   if (pathname === '/stock-transfers') return 'view=transfers';
-  const source = /^\/stock-transfers\/source\/([^/]+)$/.exec(pathname);
-  if (source && UUID_PATTERN.test(source[1])) return `view=transfers&mrfId=${source[1]}`;
   const transfer = /^\/stock-transfers\/([^/]+)$/.exec(pathname);
   if (transfer && UUID_PATTERN.test(transfer[1])) return `view=transfers&transferId=${transfer[1]}`;
   if (/^\/deliveries(?:\/[^/]+)?$/.test(pathname)) return 'view=deliveries';
@@ -124,10 +142,6 @@ export function foundationViewQuery(pathname: string): string | null {
   if (pathname === "/purchase-orders" || pathname === "/accounting") return "view=purchaseOrders";
   const po = /^\/(?:purchase-orders|accounting)\/([^/]+)(?:\/edit)?$/.exec(pathname);
   if (po && UUID_PATTERN.test(po[1])) return `view=purchasing&poId=${po[1]}`;
-  const purchasing = /^\/requests\/([^/]+)\/purchasing$/.exec(pathname);
-  if (purchasing && UUID_PATTERN.test(purchasing[1])) return `view=purchasing&mrfId=${purchasing[1]}`;
-  const quote = /^\/requests\/([^/]+)\/quotes(?:\/[^/]+)?$/.exec(pathname);
-  if (quote && UUID_PATTERN.test(quote[1])) return `view=quotations&mrfId=${quote[1]}`;
   if (pathname === "/suppliers") return "view=suppliers";
   const supplier = /^\/suppliers\/([^/]+)$/.exec(pathname);
   if (supplier && UUID_PATTERN.test(supplier[1])) return `view=suppliers&supplierId=${supplier[1]}`;
