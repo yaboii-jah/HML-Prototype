@@ -15,6 +15,7 @@ import {
   orderPricingBasis,
 } from "@/src/domain/purchasing/pricing";
 import { decimal, divide, php } from "@/src/domain/quotations/decimal";
+import { hasPendingWithholding } from "@/src/domain/quotations/financial";
 import { emptyPayment, type PaymentArrangement } from "@/src/domain/purchasing/accounting";
 import type {
   QuotationDraft,
@@ -395,6 +396,8 @@ export function OrderEditor({
                 : source && "label" in source
                   ? source.label
                   : "Adjustment";
+            const supplierTax = adjustment.sourceKind === "adjustment" &&
+              quote.financial?.review?.adjustments.some(row => row.id === adjustment.id && row.kind === "supplier_tax");
             const percentage =
               adjustment.sourceKind === "adjustment" &&
               quote.financial?.review?.adjustments.find(
@@ -421,7 +424,7 @@ export function OrderEditor({
                   Source: {original?.amount}
                   {percentage
                     ? "% of selected material subtotal"
-                    : " PHP on the quotation's tax basis"}
+                    : supplierTax ? " PHP supplier-stated tax" : " PHP on the quotation's tax basis"}
                   .
                 </p>
                 <label className="field">
@@ -429,7 +432,7 @@ export function OrderEditor({
                     <input
                       type="checkbox"
                       checked={adjustment.include}
-                      disabled={disabled}
+                      disabled={disabled || supplierTax}
                       onChange={(e) =>
                         update({ include: e.target.checked, confirmed: false })
                       }
@@ -452,7 +455,7 @@ export function OrderEditor({
                     }
                   />
                 </Field>
-                <Field label="Reason for changed or excluded adjustment">
+                <Field label={supplierTax ? "Supplier confirmation for a partial order or changed tax amount" : "Reason for changed or excluded adjustment"}>
                   <input
                     value={adjustment.reason}
                     disabled={disabled}
@@ -540,7 +543,7 @@ export function OrderEditor({
                       "ewtServices",
                       "net",
                     ] as const
-                  ).map((key) => (
+                  ).filter(key => !hasPendingWithholding(calculation) || !["vat", "ewtGoods", "ewtServices"].includes(key)).map((key) => (
                     <div key={key}>
                       <dt>
                         {
@@ -555,7 +558,7 @@ export function OrderEditor({
                           }[key]
                         }
                       </dt>
-                      <dd>{php(calculation[key])}</dd>
+                      <dd>{key === "net" && hasPendingWithholding(calculation) ? "Pending Accounting review" : php(calculation[key])}</dd>
                     </div>
                   ))}
                 </dl>

@@ -30,6 +30,25 @@
   border-top: 1px solid var(--line);
   padding: 16px 0;
 }
+.quotation-capture .quote-source-adjustments {
+  margin-block-start: var(--space-md);
+  padding-block: var(--space-md);
+}
+.quotation-capture .quote-source-adjustments > summary {
+  margin-block: 0;
+}
+.quotation-capture .quote-source-adjustments[open] > summary {
+  margin-block-end: var(--space-md);
+}
+.quote-source-adjustments .quotation-adjustment {
+  display: grid;
+  gap: var(--space-md);
+}
+.quote-source-adjustments .quotation-adjustment > h3 { margin: 0; }
+.quote-source-adjustments .quotation-adjustment > button { justify-self: start; }
+.quote-line-source-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.quote-line-stated-discount { margin-block: var(--space-md); }
+.quote-line-stated-discount[open] > summary { margin-block-end: var(--space-sm); }
 .record-dialog:has(.quotation-originals) {
   --record-dialog-viewport-space: clamp(24px, 6vw, 80px);
   width: min(820px, calc(100vw - var(--record-dialog-viewport-space)));
@@ -230,13 +249,18 @@
 .live-quote-card .quotation-review-status[hidden] { display: none; }
 .live-quote-card .quotation-review-status p { margin: 0; }
 .live-quote-card .quote-core-details { box-shadow: none; }
-.live-quote-card .quote-core-details > summary {
+.quotation-disclosure {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin: 0;
+  gap: var(--space-sm);
+  cursor: pointer;
+  list-style: none;
 }
+.quotation-disclosure::-webkit-details-marker { display: none; }
+.quotation-disclosure > span { min-width: 0; overflow-wrap: anywhere; }
+.quotation-disclosure > svg { flex: none; }
+.live-quote-card .quote-core-details > summary { margin: 0; }
 .live-quote-card .quote-core-details[open] > summary { margin-block-end: 16px; }
 .live-quote-card .quote-material-workspace { margin-block-start: 18px; }
 .live-quote-table-frame { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -263,8 +287,29 @@
 .live-quote-table-footer { padding: 9px 10px; background: var(--surface); border-block-start: 1px solid var(--line); font-size: 12px; }
 .live-quote-card .quotation-financial-review { margin-block-start: 20px; padding: 16px 0 0; border: 0; border-block-start: 1px solid var(--line); box-shadow: none; }
 .live-quote-financial-layout { display: grid; gap: 16px; align-items: start; }
+.live-quote-financial-fields > .quotation-readiness {
+  margin-block: 0;
+  padding-block: var(--space-md);
+}
+.live-quote-financial-fields > .quotation-readiness :is(h3, ul) { margin-block-end: 0; }
+.live-quote-card .form-actions.live-quote-financial-actions { margin-block-start: var(--space-md); }
 .live-quote-financial-fields,
 .live-quote-computations { min-width: 0; }
+.live-quote-computations { display: grid; gap: var(--space-md); align-content: start; }
+.quotation-receipt { display: grid; gap: var(--space-sm); margin: 0; }
+.quotation-receipt > div { display: flex; justify-content: space-between; gap: var(--space-sm); }
+.quotation-receipt dt { min-width: 0; overflow-wrap: anywhere; }
+.quotation-receipt dd { flex: none; margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+.quotation-receipt-total, .quotation-receipt-payable { font-weight: 700; padding-block: var(--space-sm); }
+.quotation-receipt-total { border-block-end: 1px solid var(--line); }
+.quotation-receipt-payable { border-block-start: 1px dashed var(--line); }
+.quotation-receipt-payable dd { max-width: 50%; }
+.quote-adjustments { margin-block-start: var(--space-md); }
+.live-quote-financial-fields > .quote-adjustments { margin-block-start: 0; }
+.quote-adjustments[open] > summary { margin-block-end: var(--space-md); }
+.quote-adjustment-editor { display: grid; gap: var(--space-sm); padding-block: var(--space-md); border-block-start: 1px solid var(--line); }
+.quote-adjustment-editor > button { justify-self: start; }
+.live-quote-computations > details .quotation-source-table { margin-block: var(--space-sm); }
 .live-quote-financial-fields { display: grid; gap: 12px; }
 .live-quote-financial-panel,
 .live-quote-computations,
@@ -275,6 +320,19 @@
   overflow-wrap: anywhere;
 }
 .live-quote-financial-fields fieldset.live-quote-vat legend { padding-inline: 5px; margin-block-end: 0; }
+.live-quote-vat-options {
+  display: grid;
+  grid-template-columns: max-content minmax(72px, 96px) minmax(0, 1fr);
+  gap: var(--space-md);
+  align-items: start;
+}
+.live-quote-printed-bases { margin-block-start: var(--space-md); }
+.live-quote-printed-bases[open] > summary { margin-block-end: var(--space-sm); }
+.live-quote-vat-options .quote-radio-group > div { flex-wrap: wrap; }
+.live-quote-vat-options > .field { margin-block: 0; }
+@media (max-width: 1100px) {
+  .live-quote-vat-options { grid-template-columns: minmax(0, 1fr); }
+}
 .live-quote-computations h3,
 .live-quote-financial-panel h3 { margin-block: 0 6px; }
 .live-quote-computations p { margin-block: 0; }

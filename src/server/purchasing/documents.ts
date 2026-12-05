@@ -19,6 +19,7 @@ import type {
   PurchasingView,
 } from "../../domain/purchasing/contracts.ts";
 import { php } from "../../domain/quotations/decimal.ts";
+import { hasPendingWithholding, hasSupplierTax } from "../../domain/quotations/financial.ts";
 import { procurementHref } from "../../domain/purchasing/procurement.ts";
 
 export const XLSX_MIME =
@@ -80,7 +81,7 @@ export function comparisonCells(
       "",
       "",
       "",
-      ...sources.map((s) => moneyText(s[field])),
+      ...sources.map((s) => s.withholdingPending && field !== "gross" ? "Pending Accounting review" : moneyText(s[field])),
     ]);
   rows.push([
     "Quoted adjustments (full source)",
@@ -323,9 +324,14 @@ export async function generatePurchasingPoPreview(
         : config?.discountType === "percentage"
           ? `Line discount: ${source.discountValue}%`
           : "No line discount";
+    const vatTreatment = hasSupplierTax(quote.financial?.review)
+      ? "Supplier-stated tax shown separately."
+      : quote.financial?.review?.vatStatus === "NON-VAT"
+      ? "The quotation is NON-VAT."
+      : `Quoted prices are VAT ${quote.financial?.review?.priceBasis}; amounts include applicable VAT after discounts.`;
     rows.push([
       String(index + 1),
-      `${item.name}\nSource: ${line.offeredQuantity} ${source.unit} × PHP ${source.unitPrice}; 1 ${source.unit} = ${source.conversionFactor} ${item.unit}.\n${discount}. Quoted prices are VAT ${quote.financial?.review?.priceBasis}; amounts include applicable VAT after discounts.`,
+      `${item.name}\nSource: ${line.offeredQuantity} ${source.unit} × PHP ${source.unitPrice}; 1 ${source.unit} = ${source.conversionFactor} ${item.unit}.\n${discount}. ${vatTreatment}`,
       line.quantity,
       item.unit,
       `${price.approximate ? "≈ " : ""}${price.text}`,
@@ -336,7 +342,7 @@ export async function generatePurchasingPoPreview(
     ...calculation.rows.filter((r) => r.role !== "material"),
     ...calculation.adjustments,
   ])
-    rows.push([
+    if (!adjustment.excluded) rows.push([
       "",
       adjustment.label,
       "1",
@@ -383,7 +389,9 @@ export async function generatePurchasingPoPreview(
       gross: complete ? php(calculation.gross) : "Incomplete",
       ewtGoods: complete ? php(calculation.ewtGoods) : "Incomplete",
       ewtServices: complete ? php(calculation.ewtServices) : "Incomplete",
-      net: complete ? php(calculation.net) : "Incomplete",
+      withholding: calculation.withholding ? php(calculation.withholding.amount)
+        : hasPendingWithholding(calculation) ? "Pending" : undefined,
+      net: complete ? hasPendingWithholding(calculation) ? "Pending" : php(calculation.net) : "Incomplete",
     },
     rows,
   );

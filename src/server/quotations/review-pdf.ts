@@ -11,9 +11,10 @@ import {
   type QuoteFile,
 } from "../../domain/quotations/drafts.ts";
 import { php } from "../../domain/quotations/decimal.ts";
-import type {
-  FinancialReview,
-  QuotationCalculation,
+import {
+  hasPendingWithholding,
+  type FinancialReview,
+  type QuotationCalculation,
 } from "../../domain/quotations/financial.ts";
 
 export type ReviewPdfInput = {
@@ -123,12 +124,19 @@ export async function generateQuotationReviewPdf(
     ewtServices: "Services EWT",
     net: "Net after EWT",
   };
-  for (const key of Object.keys(labels) as (keyof typeof labels)[])
+  const pendingWithholding = hasPendingWithholding(input.calculation);
+  for (const key of Object.keys(labels) as (keyof typeof labels)[]) {
+    if (pendingWithholding && ["vat", "ewtGoods", "ewtServices", "net"].includes(key)) continue;
     paragraph(`${labels[key]}: ${php(input.calculation[key])}`);
+  }
   paragraph(
-    `Treatment: ${input.review.vatStatus}; ${input.review.priceBasis}; reviewed VAT rate ${input.review.vatRate || "not applicable"}%.`,
+    pendingWithholding
+      ? "A supplier-stated tax charge is included in the gross. Accounting confirms withholding at PO approval."
+      : input.review.vatStatus === "VAT"
+      ? `Treatment: VAT; ${input.review.priceBasis}; reviewed VAT rate ${input.review.vatRate}%.`
+      : "Treatment: NON-VAT.",
   );
-  paragraph(
+  if (!pendingWithholding) paragraph(
     "Document percentages independently use the material subtotal after line discounts. Document discounts do not reduce EWT bases. Non-taxable services receive neither added VAT nor services EWT.",
   );
 

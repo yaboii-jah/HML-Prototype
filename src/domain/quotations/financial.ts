@@ -49,7 +49,7 @@ export type FinancialRow = {
 };
 export type FinancialAdjustment = {
   id: string;
-  kind: "" | "discount" | "shipping" | "other" | "summary" | "reference";
+  kind: "" | "discount" | "shipping" | "other" | "summary" | "reference" | "supplier_tax";
   calculation: "" | "fixed" | "percentage";
   taxable: boolean | null;
   reason: string;
@@ -90,11 +90,21 @@ export type QuotationCalculation = {
   ewtGoods: string;
   ewtServices: string;
   net: string;
+  withholding?: { amount: string; reason: string };
   rows: CalculatedRow[];
   adjustments: CalculatedRow[];
   comparisons: PrintedComparison[];
   issues: string[];
 };
+export function hasSupplierTax(review: FinancialReview | null | undefined) {
+  return review?.adjustments.some(row => row.kind === "supplier_tax") ?? false;
+}
+export function hasPendingWithholding(calculation: QuotationCalculation | null | undefined) {
+  return !!calculation?.adjustments.some(row => row.role === "supplier_tax") && !calculation.withholding;
+}
+export function isOptionalQuotationLine(description: string) {
+  return /^\s*optional\b/i.test(description);
+}
 export type FinancialState = {
   version: string;
   review: FinancialReview | null;
@@ -173,6 +183,7 @@ export function parseFinancialReview(value: unknown): FinancialReview | null {
         "other",
         "summary",
         "reference",
+        "supplier_tax",
       ]) ||
       !choice(r.calculation, ["", "fixed", "percentage"]) ||
       !(r.taxable === null || typeof r.taxable === "boolean") ||
@@ -247,13 +258,17 @@ export function reconcileFinancialRows(
 }
 
 /** Suggest review inputs from supplier-stated values in the saved source. */
+export function isQuotationService(kind: string) {
+  return kind === "shipping" || kind === "other";
+}
+
 export function prefillFinancialReview(body: QuoteBody): FinancialReview {
   const review = emptyFinancialReview(body);
   const taxStatus = body.taxStatus.trim().toLowerCase();
   const priceBasis = body.priceBasis.trim().toLowerCase();
   const hasNegation = /\b(?:not|never|without)\b/.test(priceBasis);
   const nonVat = /\bnon[- ]?vat\b/.test(taxStatus) || /\bnon[- ]?vat\b/.test(priceBasis);
-  const inclusive = /\b(?:include[sd]?|including)\s+(?:\d+(?:\.\d+)?\s*%\s*)?vat\b|\bvat[- ](?:inclusive|included)\b|^inclusive$/.test(priceBasis);
+  const inclusive = /\b(?:include[sd]?|including)\s+(?:\d+(?:\.\d+)?\s*%\s*)?vat\b|\bvat[- ](?:inclusive|included|inc)\b|^inclusive$/.test(priceBasis);
   const exclusive = /\b(?:exclude[sd]?|excluding)\s+(?:\d+(?:\.\d+)?\s*%\s*)?vat\b|\bvat[- ](?:exclusive|excluded)\b|^exclusive$/.test(priceBasis);
   const statedVat = /^(?:vat|vat[- ]registered)$/.test(taxStatus);
   const printedRates = [body.vatRate.trim(), ...Array.from(
@@ -282,7 +297,15 @@ export function prefillFinancialReview(body: QuoteBody): FinancialReview {
 
   review.rows.forEach((row, index) => {
     const source = body.lines[index];
-    if (source.requestItemId) row.role = "material";
+    if (source.requestItemId || (isOptionalQuotationLine(source.description) && source.quantity && source.unitPrice)) {
+      row.role = "material";
+    } else if (!source.quantity && source.unitPrice && !source.printedTotal) {
+      row.role = "reference";
+      row.reason = "Supplier gave a unit price only.";
+    }
+    else if (/^(?:(?:delivery|freight|shipping)(?: fee| charge)?|(?:installation|labor|labour)(?: fee| charge| service)?)$/i.test(source.description.trim())) {
+      row.role = /^(delivery|freight|shipping)/i.test(source.description.trim()) ? "shipping" : "other";
+    }
     const discount = source.discountType.trim().toLowerCase();
     if (!source.discountValue) return;
     if (discount === "percentage" || discount === "percent") row.discountType = "percentage";
@@ -294,13 +317,24 @@ export function prefillFinancialReview(body: QuoteBody): FinancialReview {
     const basis = source.basis.trim().toLowerCase();
     const taxable = source.taxable.trim().toLowerCase();
     if (kind === "discount") row.kind = "discount";
+    if (/^(?:supplier[- ]stated tax|supplier tax)$/.test(kind) && source.value) {
+      row.kind = "supplier_tax";
+      row.calculation = "fixed";
+      row.taxable = false;
+    }
     if (/^(?:shipping|delivery|freight)(?: (?:fee|charge))?$/.test(kind)) row.kind = "shipping";
     if (/^(?:other|other charge|service charge)$/.test(kind)) row.kind = "other";
+    if (!row.kind && /^(?:installation|labor|labour)(?: fee| charge| service)?$/i.test(source.label.trim())) row.kind = "other";
     if (basis === "fixed" || basis === "fixed amount") row.calculation = "fixed";
     if (basis === "percentage" || basis === "percent") row.calculation = "percentage";
     if (taxable === "taxable" || taxable === "vatable") row.taxable = true;
     if (/^(?:non[- ]taxable|tax[- ]exempt|vat[- ]exempt)$/.test(taxable)) row.taxable = false;
   });
+  if (hasSupplierTax(review)) {
+    review.vatStatus = "";
+    review.priceBasis = "";
+    review.vatRate = "";
+  }
   return review;
 }
 
@@ -342,7 +376,9 @@ export function calculateFinancialInputs(
     basis: SummaryBasis;
     value: string;
   }[] = [];
-  const vat = review.vatStatus === "VAT";
+  const supplierTax = hasSupplierTax(review);
+  const supplierTaxInputs: Decimal[] = [];
+  const vat = !supplierTax && review.vatStatus === "VAT";
   const statedStatus = body.taxStatus
     .trim()
     .toUpperCase()
@@ -358,16 +394,19 @@ export function calculateFinancialInputs(
   if (
     (statedBasis === "inclusive" || statedBasis === "exclusive") &&
     review.priceBasis &&
-    statedBasis !== review.priceBasis
+    vat && statedBasis !== review.priceBasis
   )
     issues.push(
       "The reviewed price basis contradicts the captured source basis.",
     );
   let rate = ZERO;
-  if (!review.vatStatus || !review.priceBasis)
-    issues.push("Choose the VAT classification and price basis explicitly.");
+  if (supplierTax && review.vatStatus) issues.push("Clear VAT treatment when using a supplier-stated tax charge.");
+  if (supplierTax && review.totalBasis === "net") issues.push("Use the quoted gross total while withholding is pending Accounting review.");
+  if (!supplierTax && !review.vatStatus) issues.push("Choose the VAT status.");
+  else if (vat && !review.priceBasis) issues.push("Choose whether the prices include VAT.");
   try {
     if (vat) {
+      if (!review.vatRate) throw Error("Review the VAT rate against the supplier original.");
       rate = nonnegative(review.vatRate, "VAT rate");
       if (compare(rate, HUNDRED) > 0)
         throw Error("VAT rate cannot exceed 100%.");
@@ -598,6 +637,17 @@ export function calculateFinancialInputs(
     try {
       if (!config?.kind) throw Error("Classify this source adjustment.");
       if (!source.label) throw Error("Enter the source label.");
+      if (config.kind === "supplier_tax") {
+        if (!source.value || config.calculation !== "fixed" || config.taxable !== false)
+          throw Error("Record the supplier-stated tax as a fixed amount.");
+        const amount = rounded(nonnegative(source.value, "Supplier-stated tax"));
+        supplierTaxInputs.push(amount);
+        adjustments.push({
+          id: source.id, label: source.label, role: config.kind, input: money(amount),
+          contribution: money(amount), taxable: false, excluded: false, reason: config.reason,
+        });
+        continue;
+      }
       if (config.kind === "summary" || config.kind === "reference") {
         if (config.reason.trim().length < 5)
           throw Error("Explain the exclusion (at least five characters).");
@@ -655,7 +705,7 @@ export function calculateFinancialInputs(
   }
   const subtotal = rounded(add(materials, sum(adjustmentInputs)));
   const gross = rounded(
-    add(sum(materialContributions), sum(adjustmentContributions)),
+    add(add(sum(materialContributions), sum(adjustmentContributions)), sum(supplierTaxInputs)),
   );
   const includedVat =
     vat && review.priceBasis === "inclusive"
@@ -684,7 +734,8 @@ export function calculateFinancialInputs(
     body.printedSubtotal,
     bases[review.subtotalBasis],
   );
-  addComparison("Printed VAT", "vat", body.printedTax, includedVat);
+  addComparison(supplierTax ? "Printed tax" : "Printed VAT", "vat", body.printedTax,
+    supplierTax ? sum(supplierTaxInputs) : includedVat);
   addComparison(
     "Printed total",
     review.totalBasis,

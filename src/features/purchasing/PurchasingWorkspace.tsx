@@ -16,6 +16,7 @@ import {
   exactQuantity,
 } from "@/src/domain/purchasing/pricing";
 import { decimal, divide, php } from "@/src/domain/quotations/decimal";
+import { hasPendingWithholding } from "@/src/domain/quotations/financial";
 import type {
   OrderBody,
   PurchasingCommand,
@@ -175,7 +176,7 @@ function SavedRecord({
           {record.calculation && !record.calculation.issues.length ? (
             <p>
               Gross {php(record.calculation.gross)} · Net payable{" "}
-              {php(record.calculation.net)}
+              {hasPendingWithholding(record.calculation) ? "pending Accounting review" : php(record.calculation.net)}
             </p>
           ) : (
             <p>Pricing review is incomplete.</p>
@@ -659,10 +660,10 @@ export function PurchasingWorkspace({
                 <button className="text-link" onClick={() => workspace.openQuote(quote.id)}>Open supplier quotation</button>
                 <p>
                   Full quotation: gross PHP{" "}
-                  {quote.financial?.calculation?.gross}; EWT goods PHP{" "}
-                  {quote.financial?.calculation?.ewtGoods}; EWT services PHP{" "}
-                  {quote.financial?.calculation?.ewtServices}; net PHP{" "}
-                  {quote.financial?.calculation?.net}.
+                  {quote.financial?.calculation?.gross}
+                  {hasPendingWithholding(quote.financial?.calculation) ? ". Withholding pending Accounting review." : <>
+                    {" · Estimated net "}{quote.financial?.calculation && php(quote.financial.calculation.net)}
+                  </>}
                 </p>
                 <p>Quoted document adjustments (source amounts):</p>
                 {initialAdjustments(quote).length ? (

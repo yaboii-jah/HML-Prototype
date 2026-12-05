@@ -7,6 +7,7 @@ import { requestDriveParent } from "@/src/server/documents/request-folders";
 import { rowValue, textValue } from "@/src/server/documents/state";
 import { record } from "@/src/domain/projects/projects";
 import { id, parsePurchasingView } from "@/src/domain/purchasing/contracts";
+import { parseCalculation } from "@/src/domain/quotations/revisions";
 import { approvedPoArchiveWorkflow } from "@/src/server/workflows/purchasing";
 import { validateSupportingPdf } from "@/src/server/documents/pdf-validation";
 import { generatePurchasingPoPreview } from "./documents";
@@ -35,7 +36,8 @@ export async function processApprovedPoArchive(jobId: string) {
     const approval = rowValue(job.approval), snapshot = rowValue(approval.snapshot);
     const view = parsePurchasingView(snapshot.view), frozenPo = rowValue(snapshot.po);
     const po = view?.records.find((r) => r.id === frozenPo.id);
-    if (!view || !po || !po.calculation || po.calculation.issues.length) throw Error("Invalid frozen PO approval.");
+    const calculation = parseCalculation(frozenPo.calculation);
+    if (!view || !po || !calculation || calculation.issues.length) throw Error("Invalid frozen PO approval.");
     const approvedBy = rowValue(snapshot.approvedBy), folder = rowValue(job.folder);
     const drive = documentDrive(), projectFolder = textValue(folder.folder_id);
     const folderId = await requestDriveParent(drive, "po", jobId, projectFolder, textValue(folder.root_id)) ?? projectFolder;
@@ -47,7 +49,7 @@ export async function processApprovedPoArchive(jobId: string) {
     if (saved.sha256 && typeof saved.size === "number" && await drive.find(fileId)) {
       await drive.verifyFile(fileId, folderId, tags, saved.size, textValue(saved.sha256), mime);
     } else {
-      const bytes = await generatePurchasingPoPreview(view, po, {
+      const bytes = await generatePurchasingPoPreview(view, { ...po, calculation }, {
         name: textValue(approvedBy.name), at: textValue(snapshot.approvedAt), version: textValue(approval.version),
       });
       if (bytes.length < 5 || bytes.length > 50 * 1024 * 1024) throw Error("Approved PO exceeds its document bound.");

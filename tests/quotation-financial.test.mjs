@@ -3,10 +3,14 @@ import assert from "node:assert/strict";
 import {
   emptyQuoteBody,
   emptyQuoteLine,
+  normalizeQuotationUnit,
+  updateQuotationLineUnits,
+  withDefaultQuotationFactor,
 } from "../src/domain/quotations/drafts.ts";
 import {
   calculateQuotation,
   emptyFinancialReview,
+  hasPendingWithholding,
   parseFinancialReview,
   prefillFinancialReview,
   quotationHeaderIssues,
@@ -17,6 +21,46 @@ import {
   money,
   php,
 } from "../src/domain/quotations/decimal.ts";
+
+test("matched goods default to one and reset only when the unit pair changes", () => {
+  const item = { id: crypto.randomUUID(), unit: "PCS", name: "Tile", quantity: "100" };
+  const alias = { ...item, id: crypto.randomUUID(), unit: " pieces " };
+  const pail = { ...item, id: crypto.randomUUID(), unit: "PAIL" };
+  const items = [item, alias, pail];
+  const line = { ...emptyQuoteLine(), unit: "PIECES" };
+  assert.strictEqual(withDefaultQuotationFactor(line), line);
+  assert.equal(normalizeQuotationUnit(" PAil "), normalizeQuotationUnit("pail"));
+  const linked = updateQuotationLineUnits(line, { requestItemId: item.id }, items);
+  assert.equal(linked.conversionFactor, "1");
+  const box = updateQuotationLineUnits(linked, { unit: "BOX" }, items);
+  assert.equal(box.conversionFactor, "1");
+  assert.equal(box.varianceReason, "");
+  const verified = { ...box, conversionFactor: "10", varianceReason: "10 pieces per box" };
+  assert.strictEqual(withDefaultQuotationFactor(verified, item), verified);
+  assert.equal(updateQuotationLineUnits(verified, { requestItemId: alias.id }, items).conversionFactor, "10");
+  const changed = updateQuotationLineUnits(verified, { requestItemId: pail.id }, items);
+  assert.equal(changed.conversionFactor, "1");
+  assert.equal(changed.varianceReason, "");
+  assert.equal(withDefaultQuotationFactor({ ...verified, conversionFactor: "" }, item).varianceReason, "");
+});
+
+test("only clear unlinked services are prefilled as services", () => {
+  const body = emptyQuoteBody();
+  body.lines = [
+    { ...emptyQuoteLine(), description: "Delivery fee" },
+    { ...emptyQuoteLine(), description: "Installation" },
+    { ...emptyQuoteLine(), description: "Delivery truck parts" },
+    { ...emptyQuoteLine(), description: "Freight", requestItemId: crypto.randomUUID() },
+  ];
+  assert.deepEqual(prefillFinancialReview(body).rows.map(row => row.role), ["shipping", "other", "", "material"]);
+});
+
+test("NON-VAT review can calculate without a VAT price basis", () => {
+  const body = emptyQuoteBody();
+  const review = { ...emptyFinancialReview(body), vatStatus: "NON-VAT" };
+  assert.ok(!calculateQuotation(body, review).issues.some(issue => issue.includes("Choose")));
+  assert.ok(calculateQuotation(body, { ...review, vatStatus: "VAT" }).issues.includes("Choose whether the prices include VAT."));
+});
 
 test("financial review prefills the saved source without changing it", () => {
   const { body } = quote();
@@ -87,6 +131,43 @@ function quote(amounts = ["112"]) {
   review.rows = review.rows.map((row) => ({ ...row, role: "material" }));
   return { body, review };
 }
+test("supplier-stated tax is included once and leaves withholding to Accounting", () => {
+  const { body } = quote(["579000"]);
+  body.lines[0].requestItemId = crypto.randomUUID();
+  body.printedSubtotal = "579000";
+  body.printedTax = "46320";
+  body.printedTotal = "625320";
+  body.adjustments.push({
+    id: crypto.randomUUID(), label: "Supplier tax (8%)", kind: "Supplier-stated tax",
+    value: "46320", basis: "fixed", taxable: "", sourceDetails: "8% shown by supplier",
+  });
+  const review = prefillFinancialReview(body);
+  const result = calculateQuotation(body, review);
+  assert.deepEqual(result.issues, []);
+  assert.equal(result.gross, "625320.00");
+  assert.equal(result.vat, "0.00");
+  assert.equal(result.ewtGoods, "0.00");
+  assert.ok(hasPendingWithholding(result));
+  assert.equal(parseFinancialReview(review)?.adjustments[0].kind, "supplier_tax");
+});
+
+test("an included VAT note, optional item and unit-price reference retain their source values", () => {
+  const { body } = quote(["570725", "4800"]);
+  body.lines[0].requestItemId = crypto.randomUUID();
+  body.lines[1].description = "OPTIONAL module";
+  body.lines.push({ ...emptyQuoteLine(), description: "Grout", unit: "bag", unitPrice: "17" });
+  body.priceBasis = "VAT INC";
+  body.printedTotal = "575525";
+  const review = prefillFinancialReview(body);
+  const result = calculateQuotation(body, review);
+  assert.equal(review.priceBasis, "inclusive");
+  assert.equal(review.vatRate, "");
+  assert.deepEqual(review.rows.map(row => row.role), ["material", "material", "reference"]);
+  assert.equal(result.gross, "575525.00");
+  assert.equal(result.rows.at(-1).excluded, true);
+  assert.ok(result.issues.includes("Review the VAT rate against the supplier original."));
+});
+
 function service(body, review, value = "112", taxable = true) {
   const id = crypto.randomUUID();
   body.adjustments.push({

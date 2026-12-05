@@ -50,7 +50,7 @@ end $$;
 
 -- Owning purchasing security/atomicity fixtures. Archive metadata below is synthetic;
 -- real bytes and Workflow integrity belong to the separate application acceptance.
-create function pg_temp.purchasing_fixture(with_charge boolean default false,shared_project uuid default null,shared_scope uuid default null,only_cement boolean default false,quote_only boolean default false) returns jsonb language plpgsql as $$
+create function pg_temp.purchasing_fixture(with_charge boolean default false,shared_project uuid default null,shared_scope uuid default null,only_cement boolean default false,quote_only boolean default false,supplier_tax boolean default false) returns jsonb language plpgsql as $$
 declare f jsonb:=pg_temp.demand_fixture(shared_project,shared_scope,only_cement); target uuid:=(f->>'request')::uuid; caller uuid:=(f->'actor'->>'userId')::uuid;
   supplier uuid:=gen_random_uuid(); quote uuid:=gen_random_uuid(); revision uuid:=gen_random_uuid(); line uuid:=gen_random_uuid();
   family uuid; body jsonb:='{}'; source jsonb:='{}'; review jsonb; calculation jsonb; k text; fields jsonb:='{}'; orderline uuid:=gen_random_uuid(); charge uuid:=gen_random_uuid(); order_adjustments jsonb:='[]';
@@ -60,8 +60,11 @@ begin
   foreach k in array array['description','code','unit','quantity','unitPrice','brand','specification','conversionFactor','varianceReason','discountType','discountValue','taxLabel','taxRate','printedTotal','discrepancyNote','leadTime','notes','sourcePage'] loop source:=source||jsonb_build_object(k,''); end loop;
   source:=source||jsonb_build_object('id',line,'requestItemId',f->>'item','sourceFileId',null,'description','Cement','unit','bag','quantity','10','unitPrice','112','conversionFactor','1');
   body:=body||jsonb_build_object('supplierName','Purchasing supplier','ref','PUR-1','date','2026-11-06','paymentTerms','30 days','deliveryTerms','Delivered','lines',jsonb_build_array(source),'adjustments','[]'::jsonb);
-  if with_charge then
-    body:=jsonb_set(body,'{adjustments}',jsonb_build_array(jsonb_build_object('id',charge,'label','Delivery','kind','shipping','basis','fixed','value','100','taxable','VAT','sourceDetails','Supplier delivery')));
+  if with_charge or supplier_tax then
+    body:=jsonb_set(body,'{adjustments}',jsonb_build_array(jsonb_build_object('id',charge,
+      'label',case when supplier_tax then 'Supplier tax' else 'Delivery' end,
+      'kind',case when supplier_tax then 'Supplier-stated tax' else 'shipping' end,
+      'basis','fixed','value','100','taxable',case when supplier_tax then '' else 'VAT' end,'sourceDetails','Supplier source')));
     order_adjustments:=jsonb_build_array(jsonb_build_object('id',charge,'sourceKind','adjustment','include',true,'amount','100','reason','','confirmed',false));
   end if;
   if quote_only then
@@ -77,6 +80,10 @@ begin
   select family_id into family from private.quotation_drafts where id=quote;
   review:=jsonb_build_object('vatStatus','VAT','priceBasis','inclusive','vatRate','12','subtotalBasis','materials','totalBasis','gross','rows',jsonb_build_array(jsonb_build_object('id',line,'role','material','discountType','none','taxable',null,'free',false,'reason','','printedBasis','input','summaryBasis','','amountField','printedTotal')),'adjustments','[]'::jsonb);
   if with_charge then review:=jsonb_set(review,'{adjustments}',jsonb_build_array(jsonb_build_object('id',charge,'kind','shipping','calculation','fixed','taxable',true,'reason','','summaryBasis',''))); end if;
+  if supplier_tax then
+    review:=review||jsonb_build_object('vatStatus','','priceBasis','','vatRate','',
+      'adjustments',jsonb_build_array(jsonb_build_object('id',charge,'kind','supplier_tax','calculation','fixed','taxable',false,'reason','','summaryBasis','')));
+  end if;
   calculation:=jsonb_build_object('ruleVersion','hml-quotation-2026-11-05-v1','materials','1120.00','subtotal','1120.00','vat','120.00','gross','1120.00','ewtGoods','10.00','ewtServices','0.00','net','1110.00','rows','[]'::jsonb,'adjustments','[]'::jsonb,'comparisons','[]'::jsonb,'issues','[]'::jsonb);
   insert into private.quotation_revisions(id,family_id,quote_id,number,mrf_archive_id,source_version,file_version,financial_version,snapshot,finalized_by,finalized_name)
     values(revision,family,quote,1,(f->>'archive')::uuid,1,1,1,jsonb_build_object('source',body,'review',review,'calculation',calculation,'matches',jsonb_build_object(line::text,jsonb_build_object('line',source,'fileVersion','1'))),caller,'Purchasing fixture');

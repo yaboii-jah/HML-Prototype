@@ -146,6 +146,7 @@ export function parseFinancialCommand(value: unknown): FinancialCommand | null {
 
 export function parseCalculation(value: unknown): QuotationCalculation | null {
   const v = record(value);
+  const withholding = record(v?.withholding);
   if (
     !v ||
     typeof v.ruleVersion !== "string" ||
@@ -160,7 +161,9 @@ export function parseCalculation(value: unknown): QuotationCalculation | null {
     !amount(v.gross) ||
     !amount(v.ewtGoods) ||
     !amount(v.ewtServices) ||
-    !amount(v.net)
+    !amount(v.net) ||
+    (v.withholding !== undefined && (!withholding || !amount(withholding.amount) ||
+      typeof withholding.reason !== "string"))
   )
     return null;
   const rows: CalculatedRow[] = [],
@@ -224,6 +227,8 @@ export function parseCalculation(value: unknown): QuotationCalculation | null {
     ewtGoods: v.ewtGoods,
     ewtServices: v.ewtServices,
     net: v.net,
+    ...(withholding && amount(withholding.amount) && typeof withholding.reason === "string"
+      ? { withholding: { amount: withholding.amount, reason: withholding.reason } } : {}),
     rows,
     adjustments,
     comparisons,

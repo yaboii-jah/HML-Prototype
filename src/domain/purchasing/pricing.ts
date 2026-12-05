@@ -146,7 +146,7 @@ export function initialAdjustments(quote: QuotationDraft): OrderAdjustment[] {
       });
     }
   for (const config of review.adjustments)
-    if (["shipping", "other", "discount"].includes(config.kind)) {
+    if (["shipping", "other", "discount", "supplier_tax"].includes(config.kind)) {
       const source = quote.body.adjustments.find((a) => a.id === config.id);
       if (!source) throw Error("Source adjustment unavailable.");
       result.push({
@@ -300,7 +300,17 @@ export function calculatePo(
       (a) => a.id === original.id && a.sourceKind === original.sourceKind,
     );
     if (!selected) continue;
+    const supplierTax = sourceReview.adjustments.some(row => row.id === original.id && row.kind === "supplier_tax");
     try {
+      if (supplierTax && selected.reason.trim().length < 5 && quote.body.lines.some(line =>
+        sourceReview.rows.some(row => row.id === line.id && row.role === "material") &&
+        !order.lines.some(selectedLine => selectedLine.sourceLineId === line.id &&
+          selectedLine.offeredQuantity && compare(decimal(selectedLine.offeredQuantity), decimal(line.quantity)) === 0)
+      )) {
+        issues.push("Record the supplier-confirmed tax charge for the selected scope.");
+      }
+      if (supplierTax && !selected.include)
+        issues.push("Include the supplier-confirmed tax charge for the selected scope.");
       if (!selected.confirmed)
         issues.push("Confirm each adjustment's inclusion and amount.");
       if (
@@ -390,6 +400,7 @@ export type ComparisonSnapshot = {
     gross: string;
     ewt: string;
     net: string;
+    withholdingPending?: boolean;
     adjustments: string[];
   }[];
   items: {
@@ -445,6 +456,8 @@ export function comparisonSnapshot(
         ),
       ),
       net: q.financial.calculation.net,
+      ...(q.financial.calculation.adjustments.some(row => row.role === "supplier_tax")
+        ? { withholdingPending: true } : {}),
       adjustments: initialAdjustments(q).map(
         (a) =>
           `${a.sourceKind === "line" ? q.body.lines.find((l) => l.id === a.id)?.description : q.body.adjustments.find((s) => s.id === a.id)?.label}: ${a.amount}`,
@@ -569,7 +582,8 @@ export function parseComparisonSnapshot(
       items: ComparisonSnapshot["items"] = [];
     for (const raw of v.sources) {
       const s = record(raw);
-      if (!s || !Array.isArray(s.adjustments) || s.adjustments.length > 1100)
+      if (!s || !Array.isArray(s.adjustments) || s.adjustments.length > 1100 ||
+        (s.withholdingPending !== undefined && typeof s.withholdingPending !== "boolean"))
         return null;
       sources.push({
         quoteId: uuid(s.quoteId),
@@ -580,6 +594,7 @@ export function parseComparisonSnapshot(
         gross: exact(s.gross),
         ewt: exact(s.ewt),
         net: exact(s.net),
+        ...(s.withholdingPending === true ? { withholdingPending: true } : {}),
         adjustments: s.adjustments.map(string),
       });
     }

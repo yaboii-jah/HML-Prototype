@@ -1,20 +1,28 @@
 "use client";
+import { QuotationDisclosure } from "./QuotationDisclosure";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { procurementHref } from "@/src/domain/purchasing/procurement";
-import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Field, InlineError } from "@/src/components/ui/Primitives";
 import { RecordModal } from "@/src/components/ui/RecordModal";
 import {
+  ADJUSTMENT_FIELDS,
   HEADER_FIELDS,
   LINE_FIELDS,
+  normalizeQuotationUnit,
   type QuoteBody,
   type QuotationDraft,
   type QuotationsView,
 } from "@/src/domain/quotations/drafts";
 import {
+  calculateFinancialInputs,
   calculateQuotation,
   emptyFinancialReview,
+  isQuotationService,
+  hasPendingWithholding,
+  hasSupplierTax,
+  isOptionalQuotationLine,
   prefillFinancialReview,
   quotationHeaderIssues,
   reconcileFinancialRows,
@@ -24,7 +32,7 @@ import {
   type QuotationCalculation,
   type SummaryBasis,
 } from "@/src/domain/quotations/financial";
-import { php } from "@/src/domain/quotations/decimal";
+import { add, decimal, money, php, subtract } from "@/src/domain/quotations/decimal";
 import { useQuoteOperation } from "./use-quotation-operation";
 
 const roleLabels = {
@@ -103,44 +111,27 @@ export function CalculationSummary({
   calculation: QuotationCalculation;
   review: FinancialReview;
 }) {
+  const pending = hasPendingWithholding(calculation);
+  const withholding = calculation.withholding?.amount ?? money(add(decimal(calculation.ewtGoods), decimal(calculation.ewtServices)));
   return (
     <>
-      <dl className="quotation-calculation-totals">
-        <div>
-          <dt>Materials after line discounts</dt>
-          <dd>{php(calculation.materials)}</dd>
-        </div>
-        <div>
-          <dt>Subtotal before added VAT</dt>
-          <dd>{php(calculation.subtotal)}</dd>
-        </div>
-        <div>
-          <dt>
-            {review.priceBasis === "inclusive"
-              ? "VAT included (aggregate)"
-              : "VAT added / component rounding"}
-          </dt>
-          <dd>{php(calculation.vat)}</dd>
-        </div>
-        <div>
-          <dt>Quotation total</dt>
-          <dd>{php(calculation.gross)}</dd>
-        </div>
-        <div>
-          <dt>Goods EWT</dt>
-          <dd>{php(calculation.ewtGoods)}</dd>
-        </div>
-        <div>
-          <dt>Services EWT</dt>
-          <dd>{php(calculation.ewtServices)}</dd>
-        </div>
-        <div>
-          <dt>Supplier payable after EWT</dt>
-          <dd>{php(calculation.net)}</dd>
+      <dl className="quotation-receipt">
+        <div className="quotation-receipt-total"><dt>Quoted total</dt><dd>{php(calculation.gross)}</dd></div>
+        {calculation.vat !== "0.00" && <div>
+          <dt>{review.priceBasis === "inclusive" ? "Included VAT" : "VAT added in total"}</dt><dd>{php(calculation.vat)}</dd>
+        </div>}
+        {[...calculation.rows, ...calculation.adjustments].filter(row =>
+          !row.excluded && row.role !== "material" && row.contribution !== "0.00"
+        ).map(row => <div key={row.id}><dt>{row.label}</dt><dd>{php(row.contribution)}</dd></div>)}
+        {!pending && !calculation.issues.length && withholding !== "0.00" &&
+          <div><dt>{calculation.withholding ? "Confirmed withholding" : "Estimated EWT"}</dt><dd>−{php(withholding)}</dd></div>}
+        <div className="quotation-receipt-payable">
+          <dt>{pending ? "Withholding" : calculation.withholding ? "Supplier payable" : "Estimated supplier payable"}</dt>
+          <dd>{pending ? "Pending Accounting review" : calculation.issues.length ? "Pending quotation review" : php(calculation.net)}</dd>
         </div>
       </dl>
       <details>
-        <summary>Reviewed row calculations</summary>
+        <QuotationDisclosure>Calculation details</QuotationDisclosure>
         <div className="quotation-source-table">
           <table>
             <caption>
@@ -173,10 +164,9 @@ export function CalculationSummary({
             </tbody>
           </table>
         </div>
-      </details>
       {!!calculation.comparisons.length && (
-        <details>
-          <summary>Printed amount reconciliation</summary>
+        <>
+          <h4>Printed amount reconciliation</h4>
           <div className="quotation-source-table">
           <table>
             <caption>Printed amounts and their reviewed basis</caption>
@@ -202,10 +192,9 @@ export function CalculationSummary({
             </tbody>
           </table>
           </div>
-        </details>
+        </>
       )}
-      <details>
-        <summary>Calculation bases and rounding</summary>
+        <h4>Calculation bases and rounding</h4>
         <p>
           Amounts use exact decimal arithmetic and half-up cents at the recorded
           stages. Document percentages independently use the material subtotal
@@ -694,11 +683,296 @@ export function quotationReviewIssues(
   return readiness;
 }
 
+export function QuotationLineReview({ source, index, row, fieldsDisabled, printedMismatch, onChange }: {
+  source: QuoteBody["lines"][number];
+  index: number;
+  row: FinancialRow;
+  fieldsDisabled: boolean;
+  printedMismatch: boolean;
+  onChange: (patch: Partial<FinancialRow>) => void;
+}) {
+  const excluded =
+    row.role === "summary" || row.role === "reference";
+  const showClassification = row.role !== "material";
+  const showDiscount = !excluded && (!!source.discountValue.trim() || row.discountType !== "none");
+  const showPrintedBasis = !excluded && !!source.printedTotal && (printedMismatch || row.printedBasis !== "input");
+  const showFree = row.role === "material" && /^-?0+(?:\.0+)?$/.test(source.unitPrice.trim());
+  const showNote = excluded || !!row.reason || showDiscount || showPrintedBasis || showFree;
+  if (!showClassification && !showNote) return null;
+  return (
+    <details
+      key={row.id}
+      className="quotation-financial-row"
+      data-financial-row={row.id}
+      open={index === 0}
+    >
+      <QuotationDisclosure>
+        Line {index + 1}:{" "}
+        {source.description || "Description not recorded"} ·{" "}
+        {roleLabels[row.role]}
+      </QuotationDisclosure>
+      <p>
+        Source: {source.quantity || "quantity unrecorded"}{" "}
+        {source.unit} at {source.unitPrice || "price unrecorded"}.{" "}
+        {isQuotationService(row.role)
+          ? "Service charge."
+          : source.requestItemId
+          ? "Linked to an MRF material."
+          : "Unmatched extra / alternative."}
+      </p>
+      <div className="quotation-financial-fields">
+        {showClassification && <Field label={`Line ${index + 1} classification`}>
+          <select
+            value={row.role}
+            disabled={fieldsDisabled}
+            onChange={(event) =>
+              onChange({
+                role: event.target.value as FinancialRow["role"],
+              })
+            }
+          >
+            {Object.entries(roleLabels).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Field>}
+        {showDiscount && (
+          <Field label={`Line ${index + 1} discount basis`}>
+            <select
+              value={row.discountType}
+              disabled={fieldsDisabled}
+              onChange={(event) =>
+                onChange({
+                  discountType: event.target
+                    .value as FinancialRow["discountType"],
+                })
+              }
+            >
+              <option value="none">No line discount</option>
+              <option value="percentage">
+                Percentage of rounded line base
+              </option>
+              <option value="fixed">Fixed amount</option>
+            </select>
+          </Field>
+        )}
+        {!excluded && row.role !== "material" && (
+          <Field label={`Line ${index + 1} tax treatment`}>
+            <TaxSelect
+              value={row.taxable}
+              disabled={fieldsDisabled}
+              change={(taxable) => onChange({ taxable })}
+            />
+          </Field>
+        )}
+        {showPrintedBasis && (
+          <Field label={`Line ${index + 1} printed amount basis`}>
+            <select
+              value={row.printedBasis}
+              disabled={fieldsDisabled}
+              onChange={(event) =>
+                onChange({
+                  printedBasis: event.target
+                    .value as FinancialRow["printedBasis"],
+                })
+              }
+            >
+              <option value="input">
+                Amount before added VAT
+              </option>
+              <option value="contribution">
+                Contribution including added VAT
+              </option>
+            </select>
+          </Field>
+        )}
+        {row.role === "summary" && (
+          <>
+            <Field label={`Line ${index + 1} summary basis`}>
+              <BasisSelect
+                value={row.summaryBasis}
+                disabled={fieldsDisabled}
+                change={(summaryBasis) =>
+                  onChange({ summaryBasis })
+                }
+              />
+            </Field>
+            <Field label="Source summary amount field">
+              <select
+                value={row.amountField}
+                disabled={fieldsDisabled}
+                onChange={(event) =>
+                  onChange({
+                    amountField: event.target
+                      .value as FinancialRow["amountField"],
+                  })
+                }
+              >
+                <option value="printedTotal">
+                  Printed line total
+                </option>
+                <option value="unitPrice">
+                  Captured unit price field
+                </option>
+              </select>
+            </Field>
+          </>
+        )}
+        {showFree && (
+          <label className="quotation-free-confirmation">
+            <input
+              type="checkbox"
+              checked={row.free}
+              disabled={fieldsDisabled}
+              onChange={(event) =>
+                onChange({ free: event.target.checked })
+              }
+            />
+            This source item is explicitly free
+          </label>
+        )}
+        {showNote && <Field
+          label={
+            excluded
+              ? `Line ${index + 1} exclusion reason`
+              : `Line ${index + 1} review note`
+          }
+        >
+          <textarea
+            value={row.reason}
+            maxLength={2000}
+            disabled={fieldsDisabled}
+            onChange={(event) =>
+              onChange({ reason: event.target.value })
+            }
+          />
+        </Field>}
+      </div>
+    </details>
+  );
+}
+
+export function QuotationAdjustmentReview({ source, index, row, fieldsDisabled, onChange }: {
+  source: QuoteBody["adjustments"][number];
+  index: number;
+  row: FinancialAdjustment;
+  fieldsDisabled: boolean;
+  onChange: (patch: Partial<FinancialAdjustment>) => void;
+}) {
+  const excluded =
+    row.kind === "summary" || row.kind === "reference";
+  return (
+    <details
+      key={row.id}
+      className="quotation-financial-row"
+      data-financial-adjustment={row.id}
+      open={index === 0}
+    >
+      <QuotationDisclosure>
+        {source.label || `Adjustment ${index + 1}`} ·{" "}
+        {row.kind || "Choose classification"}
+      </QuotationDisclosure>
+      <p>
+        Captured source value: {source.value || "Not recorded"};
+        basis: {source.basis || "Not recorded"}; tax treatment:{" "}
+        {source.taxable || "Not recorded"}.
+      </p>
+      <div className="quotation-financial-fields">
+        <Field label={`Adjustment ${index + 1} classification`}>
+          <select
+            value={row.kind}
+            disabled={fieldsDisabled}
+            onChange={(event) => {
+              const kind = event.target.value as FinancialAdjustment["kind"];
+              onChange(kind === "supplier_tax" ? { kind, calculation: "fixed", taxable: false } : { kind });
+            }}
+          >
+            {Object.entries(roleLabels)
+              .filter(([key]) => key !== "material")
+              .map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            <option value="supplier_tax">Supplier-stated tax charge</option>
+          </select>
+        </Field>
+        {!excluded && row.kind !== "supplier_tax" && (
+          <>
+            <Field label={`Adjustment ${index + 1} calculation`}>
+              <select
+                value={row.calculation}
+                disabled={fieldsDisabled}
+                onChange={(event) =>
+                  onChange({
+                    calculation: event.target
+                      .value as FinancialAdjustment["calculation"],
+                  })
+                }
+              >
+                <option value="">Choose calculation</option>
+                <option value="fixed">Fixed amount</option>
+                <option value="percentage">
+                  Percentage of material subtotal
+                </option>
+              </select>
+            </Field>
+            <Field
+              label={`Adjustment ${index + 1} tax treatment`}
+            >
+              <TaxSelect
+                value={row.taxable}
+                disabled={fieldsDisabled}
+                change={(taxable) =>
+                  onChange({ taxable })
+                }
+              />
+            </Field>
+          </>
+        )}
+        {row.kind === "summary" && (
+          <Field label={`Adjustment ${index + 1} summary basis`}>
+            <BasisSelect
+              value={row.summaryBasis}
+              disabled={fieldsDisabled}
+              change={(summaryBasis) =>
+                onChange({ summaryBasis })
+              }
+            />
+          </Field>
+        )}
+        <Field
+          label={
+            excluded
+              ? `Adjustment ${index + 1} exclusion reason`
+              : `Adjustment ${index + 1} review note`
+          }
+        >
+          <textarea
+            value={row.reason}
+            maxLength={2000}
+            disabled={fieldsDisabled}
+            onChange={(event) =>
+              onChange({
+                reason: event.target.value,
+              })
+            }
+          />
+        </Field>
+      </div>
+    </details>
+  );
+}
+
 export function QuotationFinancialReview({
   quote,
   view,
   body,
+  setBody,
   review,
+  calculation,
   onReviewChange: setReview,
   basis,
   dirty,
@@ -715,7 +989,9 @@ export function QuotationFinancialReview({
   quote: QuotationDraft;
   view: QuotationsView;
   body: QuoteBody;
+  setBody: (body: QuoteBody) => void;
   review: FinancialReview;
+  calculation: QuotationCalculation;
   onReviewChange: Dispatch<SetStateAction<FinancialReview>>;
   basis: QuotationDraft;
   dirty: boolean;
@@ -730,13 +1006,13 @@ export function QuotationFinancialReview({
   latestSource: ReactNode;
 }) {
   const [finalizeOpen, setFinalizeOpen] = useState(false);
+  const printedTotals = useRef<HTMLDetailsElement>(null);
   const financial = quote.financial,
     family = quote.family;
   const editable =
     view.role === "Procurement" &&
     quote.state === "draft" &&
     !!view.request?.procurementReady;
-  const calculation = calculateQuotation(body, review);
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit",
   }).format(new Date());
@@ -745,10 +1021,10 @@ export function QuotationFinancialReview({
   const linked = body.lines.flatMap((line, index) => {
     if (!line.requestItemId || !materials.has(line.id)) return [];
     const item = view.request?.items.find((item) => item.id === line.requestItemId);
-    if (!item || !line.description.trim() || !line.unit.trim() || !line.conversionFactor) {
+    if (!item?.unit.trim() || !line.description.trim() || !line.unit.trim() || !line.conversionFactor.trim()) {
       readiness.push(`Complete the MRF link, unit and conversion factor on offered line ${index + 1}.`);
-    } else if (line.unit !== item.unit && !line.varianceReason.trim()) {
-      readiness.push(`Explain the unit difference on offered line ${index + 1}.`);
+    } else if (normalizeQuotationUnit(line.unit) !== normalizeQuotationUnit(item.unit) && !line.varianceReason.trim()) {
+      readiness.push(`Verify the conversion from ${line.unit} to ${item.unit} and explain it on offered line ${index + 1}.`);
     }
     return [line];
   });
@@ -760,21 +1036,33 @@ export function QuotationFinancialReview({
   if (missingOriginal) readiness.push("Choose a current verified original for each line linked to a file.");
   const blocked = !editable || !family?.currentMrfArchiveId || busy || !!retryType || stale || conflict || missingOriginal;
   const fieldsDisabled = !editable || busy || !!retryType;
+  const supplierTax = hasSupplierTax(review);
+  const quoteAdjustments = body.adjustments.flatMap((source, index) => {
+    const row = review.adjustments.find(value => value.id === source.id);
+    return row && !isQuotationService(row.kind) ? [{ source, index, row }] : [];
+  });
+  const optionalIds = new Set(body.lines.filter(line => isOptionalQuotationLine(line.description)).map(line => line.id));
+  const optionalIncluded = calculation.rows.some(row => optionalIds.has(row.id) && !row.excluded);
+  const optionalReview = review.priceBasis === "inclusive" && !review.vatRate && !body.vatRate
+    ? { ...review, vatRate: "0" }
+    : review;
+  const withoutOptions = optionalIncluded ? calculateFinancialInputs(
+    { ...body, printedSubtotal: "", printedTax: "", printedTotal: "", lines: body.lines.filter(line => !optionalIds.has(line.id)) },
+    { ...optionalReview, rows: optionalReview.rows.filter(row => !optionalIds.has(row.id)) },
+    { reconcile: false, allowZero: true, ruleVersion: calculation.ruleVersion },
+  ) : null;
   if (!financial || !family) return null;
-  const updateRow = (id: string, patch: Partial<FinancialRow>) =>
+  const changeSourceAdjustment = (id: string, patch: Partial<QuoteBody["adjustments"][number]>) =>
+    setBody({ ...body, adjustments: body.adjustments.map(row => row.id === id ? { ...row, ...patch } : row) });
+  const updateAdjustment = (id: string, patch: Partial<FinancialAdjustment>) => {
     setReview((current) => ({
       ...current,
-      rows: current.rows.map((row) =>
-        row.id === id ? { ...row, ...patch } : row,
-      ),
-    }));
-  const updateAdjustment = (id: string, patch: Partial<FinancialAdjustment>) =>
-    setReview((current) => ({
-      ...current,
+      ...(patch.kind === "supplier_tax" ? { vatStatus: "" as const, priceBasis: "" as const, vatRate: "" } : {}),
       adjustments: current.adjustments.map((row) =>
         row.id === id ? { ...row, ...patch } : row,
       ),
     }));
+  };
   return (
     <>
       <section
@@ -799,7 +1087,7 @@ export function QuotationFinancialReview({
                   before continuing.
                 </p>
                 <details>
-                  <summary>Compare saved changes</summary>
+                  <QuotationDisclosure>Compare saved changes</QuotationDisclosure>
                   <SourceDifferences before={basis} after={quote} />
                   {latestSource}
                   <h4>Latest saved financial settings</h4>
@@ -831,55 +1119,38 @@ export function QuotationFinancialReview({
             <div className="form-stack">
               <fieldset className="live-quote-vat" disabled={fieldsDisabled}>
                 <legend>VAT treatment</legend>
-                <div className="quotation-financial-fields">
-                  <Field label="Currency">
-                    <input value="PHP" readOnly />
-                  </Field>
-                  <Field label="VAT classification">
-                    <select
-                      name="reviewVatStatus"
-                      value={review.vatStatus}
-                      onChange={(event) =>
-                        setReview({
-                          ...review,
-                          vatStatus: event.target
-                            .value as FinancialReview["vatStatus"],
-                        })
-                      }
-                    >
-                      <option value="">Choose classification</option>
-                      <option value="VAT">VAT</option>
-                      <option value="NON-VAT">NON-VAT</option>
-                    </select>
-                  </Field>
-                  <Field label="Price basis">
-                    <select
-                      name="reviewPriceBasis"
-                      value={review.priceBasis}
-                      onChange={(event) =>
-                        setReview({
-                          ...review,
-                          priceBasis: event.target
-                            .value as FinancialReview["priceBasis"],
-                        })
-                      }
-                    >
-                      <option value="">Choose basis</option>
-                      <option value="inclusive">VAT inclusive</option>
-                      <option value="exclusive">VAT exclusive</option>
-                    </select>
-                  </Field>
-                  <Field label="Reviewed VAT rate (%)">
-                    <input
-                      name="reviewVatRate"
-                      inputMode="decimal"
-                      value={review.vatRate}
-                      disabled={review.vatStatus !== "VAT"}
-                      onChange={(event) =>
-                        setReview({ ...review, vatRate: event.target.value })
-                      }
-                    />
-                  </Field>
+                {supplierTax ? <p>Supplier-stated tax charge. Accounting confirms any additional withholding at PO approval.</p> :
+                <div className="live-quote-vat-options">
+                  <fieldset className="quote-radio-group">
+                    <legend>VAT status</legend>
+                    <div>{(["VAT", "NON-VAT"] as const).map(value => (
+                      <label key={value}><input type="radio" name="reviewVatStatus" value={value}
+                        checked={review.vatStatus === value}
+                        onChange={() => setReview({ ...review, vatStatus: value })} />{value}</label>
+                    ))}</div>
+                  </fieldset>
+                  {review.vatStatus === "VAT" && <>
+                    <Field label="VAT rate (%)">
+                      <input name="reviewVatRate" inputMode="decimal" value={review.vatRate}
+                        onChange={event => setReview({ ...review, vatRate: event.target.value })} />
+                    </Field>
+                    <fieldset className="quote-radio-group quote-price-basis">
+                      <legend>Quoted price basis</legend>
+                      <div>{(["inclusive", "exclusive"] as const).map(value => (
+                        <label key={value}><input type="radio" name="reviewPriceBasis" value={value}
+                          checked={review.priceBasis === value}
+                          onChange={() => setReview({ ...review, priceBasis: value })} />VAT-{value}</label>
+                      ))}</div>
+                      {review.priceBasis && <p className="helper-note">{review.priceBasis === "inclusive"
+                        ? "VAT is already included in the supplier’s prices."
+                        : "VAT is added to the supplier’s prices."}</p>}
+                    </fieldset>
+                  </>}
+                </div>}
+                <details className="live-quote-printed-bases" ref={printedTotals}>
+                  <QuotationDisclosure>Printed totals</QuotationDisclosure>
+                  <p className="helper-note">Change the subtotal basis if it includes quote-wide adjustments. Choose Net after EWT only when the supplier shows withholding in the printed total.</p>
+                  <div className="quotation-financial-fields">
                   <Field label="Printed subtotal represents">
                     <select
                       name="reviewSubtotalBasis"
@@ -916,336 +1187,67 @@ export function QuotationFinancialReview({
                       <option value="net">Net after EWT</option>
                     </select>
                   </Field>
-                </div>
+                  </div>
+                </details>
               </fieldset>
-              <details className="live-quote-financial-panel" open>
-              <summary>Review line classifications</summary>
-              {!body.lines.length && (
-                <p>
-                  Add offered source rows above before reviewing their financial
-                  treatment.
-                </p>
-              )}
-              {body.lines.map((source, index) => {
-                const row = review.rows.find((value) => value.id === source.id);
-                if (!row)
-                  return (
-                    <p key={source.id}>
-                      Review the newly added source row before classifying it.
-                    </p>
-                  );
-                const excluded =
-                  row.role === "summary" || row.role === "reference";
-                return (
-                  <details
-                    key={row.id}
-                    className="quotation-financial-row"
-                    data-financial-row={row.id}
-                    open={index === 0}
-                  >
-                    <summary>
-                      Line {index + 1}:{" "}
-                      {source.description || "Description not recorded"} ·{" "}
-                      {roleLabels[row.role]}
-                    </summary>
-                    <p>
-                      Source: {source.quantity || "quantity unrecorded"}{" "}
-                      {source.unit} at {source.unitPrice || "price unrecorded"}.{" "}
-                      {source.requestItemId
-                        ? "Linked to an MRF material."
-                        : "Unmatched extra / alternative."}
-                    </p>
+              <details className="live-quote-financial-panel quote-adjustments">
+                <QuotationDisclosure>Quote adjustments · {quoteAdjustments.length}</QuotationDisclosure>
+                {quoteAdjustments.map(({ source, row, index }) => (
+                  <div className="quote-adjustment-editor" key={row.id}>
                     <div className="quotation-financial-fields">
-                      <Field label={`Line ${index + 1} classification`}>
-                        <select
-                          value={row.role}
-                          disabled={fieldsDisabled}
-                          onChange={(event) =>
-                            updateRow(row.id, {
-                              role: event.target.value as FinancialRow["role"],
-                            })
-                          }
-                        >
-                          {Object.entries(roleLabels).map(([key, label]) => (
-                            <option key={key} value={key}>
-                              {label}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                      {!excluded && (
-                        <Field label={`Line ${index + 1} discount basis`}>
-                          <select
-                            value={row.discountType}
-                            disabled={fieldsDisabled}
-                            onChange={(event) =>
-                              updateRow(row.id, {
-                                discountType: event.target
-                                  .value as FinancialRow["discountType"],
-                              })
-                            }
-                          >
-                            <option value="none">No line discount</option>
-                            <option value="percentage">
-                              Percentage of rounded line base
-                            </option>
-                            <option value="fixed">Fixed amount</option>
-                          </select>
-                        </Field>
-                      )}
-                      {!excluded && row.role !== "material" && (
-                        <Field label={`Line ${index + 1} tax treatment`}>
-                          <TaxSelect
-                            value={row.taxable}
-                            disabled={fieldsDisabled}
-                            change={(taxable) => updateRow(row.id, { taxable })}
-                          />
-                        </Field>
-                      )}
-                      {!excluded && (
-                        <Field label={`Line ${index + 1} printed amount basis`}>
-                          <select
-                            value={row.printedBasis}
-                            disabled={fieldsDisabled}
-                            onChange={(event) =>
-                              updateRow(row.id, {
-                                printedBasis: event.target
-                                  .value as FinancialRow["printedBasis"],
-                              })
-                            }
-                          >
-                            <option value="input">
-                              Amount before added VAT
-                            </option>
-                            <option value="contribution">
-                              Contribution including added VAT
-                            </option>
-                          </select>
-                        </Field>
-                      )}
-                      {row.role === "summary" && (
-                        <>
-                          <Field label={`Line ${index + 1} summary basis`}>
-                            <BasisSelect
-                              value={row.summaryBasis}
-                              disabled={fieldsDisabled}
-                              change={(summaryBasis) =>
-                                updateRow(row.id, { summaryBasis })
-                              }
-                            />
-                          </Field>
-                          <Field label="Source summary amount field">
-                            <select
-                              value={row.amountField}
-                              disabled={fieldsDisabled}
-                              onChange={(event) =>
-                                updateRow(row.id, {
-                                  amountField: event.target
-                                    .value as FinancialRow["amountField"],
-                                })
-                              }
-                            >
-                              <option value="printedTotal">
-                                Printed line total
-                              </option>
-                              <option value="unitPrice">
-                                Captured unit price field
-                              </option>
-                            </select>
-                          </Field>
-                        </>
-                      )}
-                      {row.role === "material" && (
-                        <label className="quotation-free-confirmation">
-                          <input
-                            type="checkbox"
-                            checked={row.free}
-                            disabled={fieldsDisabled}
-                            onChange={(event) =>
-                              updateRow(row.id, { free: event.target.checked })
-                            }
-                          />
-                          This source item is explicitly free
-                        </label>
-                      )}
-                      <Field
-                        label={
-                          excluded
-                            ? `Line ${index + 1} exclusion reason`
-                            : `Line ${index + 1} review note`
-                        }
-                      >
-                        <textarea
-                          value={row.reason}
-                          maxLength={2000}
-                          disabled={fieldsDisabled}
-                          onChange={(event) =>
-                            updateRow(row.id, { reason: event.target.value })
-                          }
-                        />
-                      </Field>
+                      {(["label", "value", "sourceDetails"] as const).map(key =>
+                        <Field key={key} label={ADJUSTMENT_FIELDS[key]}>
+                          <input value={source[key]} disabled={fieldsDisabled}
+                            onChange={event => changeSourceAdjustment(source.id, { [key]: event.target.value })} />
+                        </Field>)}
                     </div>
-                  </details>
-                );
-              })}
+                    <QuotationAdjustmentReview source={source} index={index} row={row}
+                      fieldsDisabled={fieldsDisabled} onChange={patch => updateAdjustment(row.id, patch)} />
+                    <button type="button" className="text-link" disabled={fieldsDisabled}
+                      onClick={() => setBody({ ...body, adjustments: body.adjustments.filter(entry => entry.id !== source.id) })}>
+                      Remove adjustment
+                    </button>
+                  </div>
+                ))}
+                <button type="button" className="button secondary" disabled={fieldsDisabled}
+                  onClick={() => setBody({ ...body, adjustments: [...body.adjustments, {
+                    id: crypto.randomUUID(), label: "", value: "", kind: "", basis: "", taxable: "", sourceDetails: "",
+                  }] })}>Add adjustment</button>
               </details>
-              <section className="live-quote-financial-panel">
-              <h3>Quote-level adjustments</h3>
-              {!body.adjustments.length && <p className="muted">No quotation discounts or extra charges.</p>}
-              {body.adjustments.map((source, index) => {
-                const row = review.adjustments.find(
-                  (value) => value.id === source.id,
-                );
-                if (!row)
-                  return (
-                    <p key={source.id}>
-                      Review the newly added source adjustment.
-                    </p>
-                  );
-                const excluded =
-                  row.kind === "summary" || row.kind === "reference";
-                return (
-                  <details
-                    key={row.id}
-                    className="quotation-financial-row"
-                    data-financial-adjustment={row.id}
-                    open={index === 0}
-                  >
-                    <summary>
-                      {source.label || `Adjustment ${index + 1}`} ·{" "}
-                      {row.kind || "Choose classification"}
-                    </summary>
-                    <p>
-                      Captured source value: {source.value || "Not recorded"};
-                      basis: {source.basis || "Not recorded"}; tax treatment:{" "}
-                      {source.taxable || "Not recorded"}.
-                    </p>
-                    <div className="quotation-financial-fields">
-                      <Field label={`Adjustment ${index + 1} classification`}>
-                        <select
-                          value={row.kind}
-                          disabled={fieldsDisabled}
-                          onChange={(event) =>
-                            updateAdjustment(row.id, {
-                              kind: event.target
-                                .value as FinancialAdjustment["kind"],
-                            })
-                          }
-                        >
-                          {Object.entries(roleLabels)
-                            .filter(([key]) => key !== "material")
-                            .map(([key, label]) => (
-                              <option key={key} value={key}>
-                                {label}
-                              </option>
-                            ))}
-                        </select>
-                      </Field>
-                      {!excluded && (
-                        <>
-                          <Field label={`Adjustment ${index + 1} calculation`}>
-                            <select
-                              value={row.calculation}
-                              disabled={fieldsDisabled}
-                              onChange={(event) =>
-                                updateAdjustment(row.id, {
-                                  calculation: event.target
-                                    .value as FinancialAdjustment["calculation"],
-                                })
-                              }
-                            >
-                              <option value="">Choose calculation</option>
-                              <option value="fixed">Fixed amount</option>
-                              <option value="percentage">
-                                Percentage of material subtotal
-                              </option>
-                            </select>
-                          </Field>
-                          <Field
-                            label={`Adjustment ${index + 1} tax treatment`}
-                          >
-                            <TaxSelect
-                              value={row.taxable}
-                              disabled={fieldsDisabled}
-                              change={(taxable) =>
-                                updateAdjustment(row.id, { taxable })
-                              }
-                            />
-                          </Field>
-                        </>
-                      )}
-                      {row.kind === "summary" && (
-                        <Field label={`Adjustment ${index + 1} summary basis`}>
-                          <BasisSelect
-                            value={row.summaryBasis}
-                            disabled={fieldsDisabled}
-                            change={(summaryBasis) =>
-                              updateAdjustment(row.id, { summaryBasis })
-                            }
-                          />
-                        </Field>
-                      )}
-                      <Field
-                        label={
-                          excluded
-                            ? `Adjustment ${index + 1} exclusion reason`
-                            : `Adjustment ${index + 1} review note`
-                        }
-                      >
-                        <textarea
-                          value={row.reason}
-                          maxLength={2000}
-                          disabled={fieldsDisabled}
-                          onChange={(event) =>
-                            updateAdjustment(row.id, {
-                              reason: event.target.value,
-                            })
-                          }
-                        />
-                      </Field>
-                    </div>
-                  </details>
-                );
-              })}
-              </section>
             </div>
             {!!readiness.length && (
               <div className="quotation-readiness" role="status">
                 <h3>Before finalizing</h3>
                 <ul>
                   {[...new Set(readiness)].map((issue) => (
-                    <li key={issue}>{issue}</li>
+                    <li key={issue}>{issue}{calculation.comparisons.filter(row => !row.matches &&
+                      (row.label === "Printed subtotal" || row.label === "Printed total") &&
+                      issue.startsWith(row.label + " does not match")).map(row =>
+                      <div key={row.label}>
+                        Printed {php(row.printed)} · Calculated {php(row.calculated)} · Difference {php(money(subtract(decimal(row.printed), decimal(row.calculated))))}{" "}
+                        <button type="button" className="text-link" onClick={() => {
+                          const panel = printedTotals.current;
+                          if (!panel) return;
+                          panel.open = true;
+                          const field = row.label === "Printed subtotal" ? "reviewSubtotalBasis" : "reviewTotalBasis";
+                          panel.querySelector<HTMLElement>(`[name="${field}"]`)?.focus();
+                        }}>Review printed totals</button>
+                      </div>)}</li>
                   ))}
                 </ul>
               </div>
             )}
-            <div className="form-actions">
-              <button
-                type="button"
-                className="button secondary"
-                disabled={blocked}
-                onClick={() => void submit("saveDraftReview")}
-              >
-                Save draft
-              </button>
-              <button
-                type="button"
-                className="button primary"
-                disabled={blocked || readiness.length > 0}
-                onClick={() => setFinalizeOpen(true)}
-              >
-                Confirm and finalize
-              </button>
-            </div>
           </>
         ) : (
           <>
             <section className="live-quote-financial-panel">
               <h3>VAT treatment</h3>
               <dl className="live-quote-vat-summary">
-                <div><dt>VAT status</dt><dd>{financial.review?.vatStatus || "Unrecorded"}</dd></div>
-                <div><dt>VAT rate (%)</dt><dd>{financial.review?.vatRate || "—"}</dd></div>
-                <div><dt>Quoted price basis</dt><dd>{financial.review?.priceBasis === "inclusive" ? "VAT-inclusive" : financial.review?.priceBasis === "exclusive" ? "VAT-exclusive" : "Unrecorded"}</dd></div>
+                <div><dt>Tax treatment</dt><dd>{hasSupplierTax(financial.review) ? "Supplier-stated tax" : financial.review?.vatStatus || "Unrecorded"}</dd></div>
+                {financial.review?.vatStatus === "VAT" && <>
+                  <div><dt>VAT rate (%)</dt><dd>{financial.review.vatRate || "—"}</dd></div>
+                  <div><dt>Quoted price basis</dt><dd>{financial.review.priceBasis === "inclusive" ? "VAT-inclusive" : financial.review.priceBasis === "exclusive" ? "VAT-exclusive" : "Unrecorded"}</dd></div>
+                </>}
               </dl>
             </section>
             <section className="live-quote-financial-panel">
@@ -1255,25 +1257,19 @@ export function QuotationFinancialReview({
                 return <li key={row.id}><strong>{row.label || "Source adjustment"}</strong> · {row.value || "Value unrecorded"}{classified?.kind ? " · " + classified.kind : ""}{classified?.reason ? " · " + classified.reason : ""}</li>;
               })}</ul> : <p className="muted">No quotation discounts or extra charges.</p>}
               {financial.review && <details>
-                <summary>Saved financial classifications</summary>
+                <QuotationDisclosure>Saved financial classifications</QuotationDisclosure>
                 <SavedClassifications review={financial.review} quote={quote} />
               </details>}
             </section>
           </>
         )}
         </div>
-        <aside className="live-quote-computations" aria-label="Quotation computations">
-          <h3>Quotation computations</h3>
-          {(body.printedSubtotal || body.printedTax || body.printedTotal) && (
-            <dl className="quotation-calculation-totals">
-              {(["printedSubtotal", "printedTax", "printedTotal"] as const).map((field) =>
-                body[field] && <div key={field}>
-                  <dt>{HEADER_FIELDS[field]}</dt>
-                  <dd>{php(body[field])}</dd>
-                </div>,
-              )}
-            </dl>
-          )}
+        <aside className="live-quote-computations" aria-label="Quotation summary">
+          <h3>Quotation summary</h3>
+          {body.printedTotal && calculation.comparisons.some(row => row.label === "Printed total" && !row.matches) &&
+            <p className="muted">Supplier’s printed total <strong>{php(body.printedTotal)}</strong></p>}
+          {withoutOptions && !withoutOptions.issues.length &&
+            <p className="muted">Without optional items {php(withoutOptions.gross)}. Select items during Compare &amp; Award.</p>}
           {quote.state === "draft" && view.role === "Procurement" ? <>
             <p className="muted">{dirty || !financial.review ? "Unsaved calculation preview" : "Saved draft calculation"}</p>
             <CalculationSummary calculation={calculation} review={review} />
@@ -1285,6 +1281,14 @@ export function QuotationFinancialReview({
         </div>
         {!finalizeOpen && <InlineError message={error} />}
         {notice && <p role="status">{notice}</p>}
+        {quote.state === "draft" && view.role === "Procurement" && (
+          <div className="form-actions live-quote-financial-actions">
+            <button type="button" className="button secondary" disabled={blocked}
+              onClick={() => void submit("saveDraftReview")}>Save draft</button>
+            <button type="button" className="button primary" disabled={blocked || readiness.length > 0}
+              onClick={() => setFinalizeOpen(true)}>Confirm and finalize</button>
+          </div>
+        )}
         {!!retryType && !finalizeOpen && (
           <button type="button" className="button secondary" disabled={busy}
             onClick={() => void submit(retryType)}>Retry last action</button>

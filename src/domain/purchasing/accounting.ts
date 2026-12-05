@@ -104,10 +104,11 @@ export type AccountingCommand = {
   type: AccountingAction; requestId: string; mrfId: string; targetId: string;
   expectedVersion: string; expectedDemand: string; expectedPoVersion: string;
   expectedProjectVersion: string; expectedFamily: string; expectedMrfArchive: string;
-  reason: string; archiveId?: string;
+  reason: string; archiveId?: string; withholdingAmount?: string;
 };
 export function parseAccountingCommand(value: unknown): AccountingCommand | null {
   const c = record(value);
+  const withholdingAmount = canonicalMoney(c?.withholdingAmount);
   if (!c || !ACCOUNTING_ACTIONS.includes(c.type as AccountingAction)
     || !uuid(c.requestId) || !uuid(c.mrfId) || !uuid(c.targetId)
     || !version(c.expectedVersion) || !version(c.expectedDemand) || !version(c.expectedPoVersion)
@@ -116,11 +117,14 @@ export function parseAccountingCommand(value: unknown): AccountingCommand | null
     || typeof c.reason !== "string" || c.reason.length > 2000
     || (c.type !== "submitPo" && c.type !== "approvePo" && c.reason.trim().length < 5)
     || (c.type === "retryPoArchive" && !uuid(c.archiveId))
+    || (c.withholdingAmount !== undefined &&
+      (c.type !== "approvePo" || withholdingAmount === null || c.reason.trim().length < 5))
     || "snapshot" in c || "calculation" in c || "totals" in c) return null;
   return {
     type: c.type as AccountingAction, requestId: c.requestId, mrfId: c.mrfId, targetId: c.targetId,
     expectedVersion: c.expectedVersion, expectedDemand: c.expectedDemand, expectedPoVersion: c.expectedPoVersion,
     expectedProjectVersion: c.expectedProjectVersion, expectedFamily: c.expectedFamily, expectedMrfArchive: c.expectedMrfArchive,
     reason: c.reason.trim(), ...(c.type === "retryPoArchive" ? { archiveId: String(c.archiveId) } : {}),
+    ...(withholdingAmount !== null ? { withholdingAmount } : {}),
   };
 }

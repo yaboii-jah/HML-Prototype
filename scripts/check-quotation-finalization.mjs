@@ -103,7 +103,7 @@ async function checkFinalization({
     await page.run(expression + "button.click();");
   };
   const select = async (page, label, value) => {
-    const expression = `const field=[...document.querySelectorAll('.quotation-financial-review label.field')].find(el=>el.querySelector('span')?.textContent===${JSON.stringify(label)});const input=field?.querySelector('select');`;
+    const expression = `const root=document.querySelector('dialog[open]')??document;const field=[...root.querySelectorAll('label.field')].find(el=>el.querySelector('span')?.textContent===${JSON.stringify(label)});const input=field?.querySelector('select');`;
     await page.wait(expression + "return !!input&&!input.disabled;");
     await page.run(
       expression +
@@ -266,10 +266,18 @@ async function checkFinalization({
   await browser.click('dialog[open] .record-modal-close');
   await browser.wait("return !document.querySelector('dialog[open]')");
   await browser.wait("return !document.querySelector('.quotation-conflict')");
-  await select(browser, "VAT classification", "VAT");
-  await select(browser, "Price basis", "inclusive");
+  await browser.click('input[name=reviewVatStatus][value=VAT]');
+  await browser.click('input[name=reviewPriceBasis][value=inclusive]');
   await browser.fill("input[name=reviewVatRate]", "12");
-  await select(browser, "Line 1 classification", "material");
+  const openLine = async line => {
+    await browser.click(`[data-quote-line="${line.id}"] .live-quote-match button`);
+    await browser.wait("return !!document.querySelector('dialog[open] input[name=line-description]')");
+    await browser.run("const review=document.querySelector('dialog[open] .quotation-financial-row');if(review)review.open=true;");
+  };
+  await openLine(material);
+  assert.equal(await browser.run("return !!document.querySelector('dialog[open] .quotation-financial-row')"), false);
+  await click(browser, "Close line details");
+  await openLine(free);
   await browser.run(
     `document.querySelector('[data-financial-row="${free.id}"]').open=true;`,
   );
@@ -277,10 +285,11 @@ async function checkFinalization({
   await browser.run(
     `const el=document.querySelector('[data-financial-row="${free.id}"] input[type=checkbox]');el.click();`,
   );
-  await browser.run(
-    `document.querySelector('[data-financial-row="${alternative.id}"]').open=true;`,
-  );
+  await click(browser, "Close line details");
+  await openLine(alternative);
   await select(browser, "Line 3 classification", "reference");
+  await click(browser, "Close line details");
+  await browser.run(`const row=document.querySelector('[data-financial-row="${alternative.id}"]');row.closest('.quote-source-adjustments').open=true;row.open=true;`);
   await browser.fill(
     `[data-financial-row="${alternative.id}"] textarea`,
     "Alternative excluded from the supplier total",
@@ -300,6 +309,7 @@ async function checkFinalization({
   await browser.wait(
     "return document.querySelector('.quotation-readiness')?.textContent.includes('Printed total does not match')",
   );
+  await browser.run("document.querySelector('.live-quote-printed-bases').open=true");
   await select(browser, "Printed total represents", "net");
   await saveDraft(browser);
   let saved = await current(quote);
@@ -350,7 +360,7 @@ async function checkFinalization({
   const alternateNote = `[data-financial-row="${alternative.id}"] textarea`;
   for (const page of [browser, second])
     await page.run(
-      `document.querySelector('[data-financial-row="${alternative.id}"]').open=true;`,
+      `const row=document.querySelector('[data-financial-row="${alternative.id}"]');row.closest('.quote-source-adjustments').open=true;row.open=true;`,
     );
   await browser.fill(alternateNote, "My preserved financial classification");
   await second.fill(alternateNote, "Colleague financial classification");
@@ -713,7 +723,7 @@ async function checkFinalization({
   const pendingSaved = await current(pending);
   assert.equal(pendingSaved.financial.checked, true);
   await browser.run(
-    `document.querySelector('[data-financial-row="${alternative.id}"]').open=true;`,
+    `const row=document.querySelector('[data-financial-row="${alternative.id}"]');row.closest('.quote-source-adjustments').open=true;row.open=true;`,
   );
   await browser.fill(
     alternateNote,

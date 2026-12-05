@@ -10,6 +10,7 @@ export type PoTextLayout = {
   shipToName: string; shipToAddress: string; shipToContact: string; shipToPhone: string;
   requisitioner: string; terms: string; fob: string; shippingTerms: string; notes: string;
   preview: boolean; gross: string; grossLabel?: string; ewtGoods: string; ewtServices: string; net: string;
+  withholding?: string;
 };
 export function drawPoLayout(template: Awaited<ReturnType<typeof documentTemplate>>, po: PO, request: MRF, quote: Quote, projectName: string, rows: string[][], financial: ReturnType<typeof poFinancialBreakdown>) {
   const info = po.document, supplier = !po.supplierId || po.supplierId === quote.supplierId ? quote.supplierDetails : undefined;
@@ -132,7 +133,10 @@ export function drawPoTextLayout(template: Awaited<ReturnType<typeof documentTem
   write(sheet, ["Other Comments or Special Instructions"], left, top + 17, 260, "left", true);
   box(sheet, left, top + 28, 260, Math.max(28, visibleComments.length * leading + 6));
   write(sheet, visibleComments, left, top + 31, 260);
-  for (const [label, amount] of [[input.grossLabel || "SUBTOTAL", input.gross], ["EWT (GOODS)", input.ewtGoods], ["EWT (SERVICES)", input.ewtServices], ["TOTAL", input.net]] as const) {
+  const deductions = input.withholding
+    ? [["WITHHOLDING", input.withholding]]
+    : [["EWT (GOODS)", input.ewtGoods], ["EWT (SERVICES)", input.ewtServices]];
+  for (const [label, amount] of [[input.grossLabel || "SUBTOTAL", input.gross], ...deductions, ["TOTAL", input.net]]) {
     const total = label === "TOTAL";
     if (total) box(sheet, 436, top, 140, 14, blue);
     write(sheet, [label], 436, top + 3, 70, "left", total, total);

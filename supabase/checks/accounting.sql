@@ -12,8 +12,8 @@ begin
   return jsonb_build_object('userId',person,'sessionId',session,'revision',proof->>'revision','activeRole',roles[1]);
 end $$;
 
-create function pg_temp.accounting_fixture(shared jsonb default null, payment_mode text default 'upfront', only_cement boolean default false) returns jsonb language plpgsql as $$
-declare f jsonb:=pg_temp.purchasing_fixture(false,(shared->>'project')::uuid,(shared->>'scope')::uuid,only_cement);
+create function pg_temp.accounting_fixture(shared jsonb default null, payment_mode text default 'upfront', only_cement boolean default false, supplier_tax boolean default false) returns jsonb language plpgsql as $$
+declare f jsonb:=pg_temp.purchasing_fixture(false,(shared->>'project')::uuid,(shared->>'scope')::uuid,only_cement,false,supplier_tax);
   parent uuid:=(f->>'request')::uuid; project uuid; scope uuid; award uuid:=gen_random_uuid(); po uuid;
   body jsonb; calculation jsonb; proof jsonb; caller uuid:=(f->'actor'->>'userId')::uuid; fresh_session uuid:=gen_random_uuid();
 begin
@@ -43,7 +43,18 @@ begin
   calculation:=jsonb_build_object('ruleVersion','hml-po-draft-2026-11-06-v1','materials','672.00','subtotal','672.00',
     'vat','72.00','gross','672.00','ewtGoods','6.00','ewtServices','0.00','net','666.00',
     'rows','[]'::jsonb,'adjustments','[]'::jsonb,'comparisons','[]'::jsonb,'issues','[]'::jsonb);
+  if supplier_tax then
+    if body#>>'{adjustments,0,amount}' is distinct from '100' then raise exception 'PO conversion lost the supplier tax'; end if;
+    body:=jsonb_set(body,'{adjustments,0,reason}','"Supplier confirmed the tax for the partial order"');
+    calculation:=calculation||jsonb_build_object('vat','0.00','ewtGoods','0.00','gross','772.00','net','772.00',
+      'adjustments',jsonb_build_array(jsonb_build_object('role','supplier_tax')));
+  end if;
   perform pg_temp.purchasing_action(f,'savePo',po,jsonb_build_object('body',body),calculation);
+  if supplier_tax then
+    select r.body into body from private.purchasing_records r where r.id=po;
+    body:=jsonb_set(body,'{adjustments,0,confirmed}','true');
+    perform pg_temp.purchasing_action(f,'savePo',po,jsonb_build_object('body',body),calculation);
+  end if;
   perform pg_temp.purchasing_action(f,'checkPo',po,'{}',calculation);
   return f||jsonb_build_object('po',po,'project',project,'scope',scope,'accountant',pg_temp.po_person());
 end $$;
@@ -146,5 +157,34 @@ begin
   if private.scope_committed((f->>'scope')::uuid)<>672 then raise exception 'Failed approval left financial effects'; end if;
   actor:=(f->'actor')||'{"activeRole":"Site Personnel"}';
   begin perform public.purchasing_read(actor,(f->>'request')::uuid); raise exception 'Site read financial review'; exception when insufficient_privilege then null; end;
+end $$;
+do $$
+declare f jsonb:=pg_temp.accounting_fixture(null,'upfront',false,true); po uuid:=(f->>'po')::uuid; frozen jsonb;
+begin
+  perform pg_temp.accounting_action(f,'submitPo');
+  begin perform pg_temp.accounting_action(f,'approvePo');
+    raise exception 'Supplier tax approved without withholding decision'; exception when sqlstate 'P4910' then null; end;
+  begin perform pg_temp.accounting_action(f,'approvePo','{"withholdingAmount":"772.01"}');
+    raise exception 'Withholding above gross approved'; exception when sqlstate 'P4910' then null; end;
+  perform pg_temp.accounting_action(f,'approvePo','{"withholdingAmount":"35.50"}');
+  select a.snapshot#>'{po,calculation}' into frozen from private.po_approvals a where a.po_id=po;
+  if frozen->>'net' is distinct from '736.50' or frozen#>>'{withholding,amount}' is distinct from '35.50'
+    or frozen#>>'{withholding,reason}' is distinct from 'Explicit Accounting fixture decision'
+    or (select calculation from private.purchasing_records where id=po) is distinct from frozen
+    or private.scope_committed((f->>'scope')::uuid)<>772 then
+    raise exception 'Approval failed to retain withholding, payable and gross commitment';
+  end if;
+  perform pg_temp.accounting_action(f,'revokePo');
+  if (select calculation ? 'withholding' from private.purchasing_records where id=po)
+    or (select snapshot#>'{po,calculation}' from private.po_approvals where po_id=po) is distinct from frozen then
+    raise exception 'Revocation changed the retained decision or carried it into a new review';
+  end if;
+  perform pg_temp.purchasing_action(f,'checkPo',po,'{}',(select calculation from private.purchasing_records where id=po));
+  perform pg_temp.accounting_action(f,'submitPo');
+  perform pg_temp.accounting_action(f,'approvePo','{"withholdingAmount":"0"}');
+  if (select calculation#>>'{withholding,amount}' from private.purchasing_records where id=po) is distinct from '0.00'
+    or (select calculation->>'net' from private.purchasing_records where id=po) is distinct from '772.00' then
+    raise exception 'Explicit zero decision did not retain gross as payable';
+  end if;
 end $$;
 rollback;

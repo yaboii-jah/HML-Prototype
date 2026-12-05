@@ -11,6 +11,7 @@ import { paymentIssues, type AccountingAction, type AccountingCommand } from "@/
 import { PO_FIELDS, type PurchasingRecord, type PurchasingView } from "@/src/domain/purchasing/contracts";
 import { businessDate } from "@/src/domain/business-dates";
 import { php } from "@/src/domain/quotations/decimal";
+import { hasPendingWithholding } from "@/src/domain/quotations/financial";
 
 const labels: Record<AccountingAction, string> = {
   submitPo: "Submit to Accounting", recallPo: "Recall PO", approvePo: "Approve PO",
@@ -44,6 +45,10 @@ export function PoAccountingPanel({ po, view, readOnly = false }: { po: Purchasi
   const gross = moneyCents(po.calculation?.gross), available = moneyCents(budget?.uncommitted);
   const insufficient = gross === null || available === null || gross > available;
   const approvalBlocked = barred || insufficient || !po.checked || !!po.blockers.length || !!termsIssues.length;
+  const withholdingPending = hasPendingWithholding(po.calculation);
+  const withholdingCents = moneyCents(pending?.input.withholdingAmount);
+  const withholdingBlocked = withholdingPending && (withholdingCents === null || withholdingCents < 0 ||
+    gross === null || withholdingCents > gross || (pending?.input.reason.trim().length ?? 0) < 5);
   const sendingLocked = po.issuance?.status === "prepared" || po.issuance?.status === "issued";
   const values = [
     ["Payment arrangement", `${po.body.payment?.mode || "Not recorded"}${po.body.payment?.mode === "credit" ? ` · due ${po.body.payment.dueDate}` : ""}`],
@@ -55,7 +60,8 @@ export function PoAccountingPanel({ po, view, readOnly = false }: { po: Purchasi
     ["Gross spent", formatPhp(budget?.spent ?? null)],
     ["Uncommitted allocation", formatPhp(budget?.uncommitted ?? null)],
     ["This PO's gross budget charge", po.calculation ? php(po.calculation.gross) : "Unavailable"],
-    ["Supplier net payable", po.calculation ? php(po.calculation.net) : "Unavailable"],
+    ...(po.calculation?.withholding ? [["Confirmed withholding", php(po.calculation.withholding.amount)], ["Withholding decision", po.calculation.withholding.reason]] : []),
+    ["Supplier net payable", withholdingPending ? "Pending Accounting review" : po.calculation ? php(po.calculation.net) : "Unavailable"],
   ];
   const facts = <dl className="data-rows po-accounting-facts">{values.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
   const open = (type: AccountingAction, archiveId?: string) => {
@@ -155,10 +161,18 @@ export function PoAccountingPanel({ po, view, readOnly = false }: { po: Purchasi
             <dl className="data-rows">{(Object.keys(PO_FIELDS) as (keyof typeof PO_FIELDS)[]).map((key) => <div key={key}><dt>{PO_FIELDS[key]}</dt><dd>{po.body.fields[key] || "Not recorded"}</dd></div>)}</dl>
           </details>
           {pending.input.type === "approvePo" && <p>Approval commits gross including VAT before EWT and queues its retained PDF. Supplier issuance is recorded separately.</p>}
+          {pending.input.type === "approvePo" && withholdingPending && <>
+            <Field label="Additional withholding (PHP)">
+              <input inputMode="decimal" disabled={busy || uncertain} value={pending.input.withholdingAmount ?? ""}
+                onChange={event => setPending({ ...pending, input: { ...pending.input, withholdingAmount: event.target.value } })} />
+            </Field>
+            <p className="helper-note">Enter 0 if no additional withholding is due and record the reason.</p>
+          </>}
           {pending.input.type === "revokePo" && <p>Release the commitment and return this PO for Procurement edits or cancellation. Demand remains allocated.</p>}
           {pending.input.type === "revokePo" && sendingLocked && <p role="status">Procurement prepared or issued this PO while the dialog was open. Revocation is unavailable. Review the Supplier issuance section.</p>}
           {pending.input.type === "rejectPo" && <p>This rejection is permanent. The numbered PO and history remain; its demand becomes available for sourcing.</p>}
-          <Field label={["approvePo", "submitPo"].includes(pending.input.type) ? "Review note (optional)" : "Reason (at least five characters)"}>
+          <Field label={pending.input.type === "approvePo" && withholdingPending ? "Withholding decision reason" :
+            ["approvePo", "submitPo"].includes(pending.input.type) ? "Review note (optional)" : "Reason (at least five characters)"}>
             <textarea maxLength={2000} disabled={busy || uncertain} value={pending.input.reason} onChange={(e) => setPending({ ...pending, input: { ...pending.input, reason: e.target.value } })}/>
           </Field>
           {stale && <div role="status"><p>The PO, source, MRF or budget changed. Review the latest values above; your reason is preserved.</p>
@@ -167,7 +181,7 @@ export function PoAccountingPanel({ po, view, readOnly = false }: { po: Purchasi
           {error && <p className="field-error" role="alert">{error}</p>}
           {uncertain && <button type="button" className="button secondary" disabled={busy} onClick={() => void act(true)}>Check saved outcome</button>}
           <div className="button-row"><button type="button" className="button primary"
-            disabled={busy || uncertain || stale || (pending.input.type === "approvePo" && approvalBlocked) || (pending.input.type === "revokePo" && sendingLocked) || (!["submitPo", "approvePo"].includes(pending.input.type) && pending.input.reason.trim().length < 5)}
+            disabled={busy || uncertain || stale || (pending.input.type === "approvePo" && (approvalBlocked || withholdingBlocked)) || (pending.input.type === "revokePo" && sendingLocked) || (!["submitPo", "approvePo"].includes(pending.input.type) && pending.input.reason.trim().length < 5)}
             onClick={() => void act()}>{busy ? "Saving…" : labels[pending.input.type]}</button></div>
         </>}
       </RecordModal>

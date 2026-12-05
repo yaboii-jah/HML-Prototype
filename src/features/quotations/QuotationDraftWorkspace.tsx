@@ -1,5 +1,6 @@
 "use client";
 
+import { QuotationDisclosure } from "./QuotationDisclosure";
 import Link from "next/link";
 import {
   useEffect,
@@ -20,6 +21,9 @@ import {
   LINE_FIELDS,
   emptyQuoteBody,
   emptyQuoteLine,
+  normalizeQuotationUnit,
+  updateQuotationLineUnits,
+  withDefaultQuotationFactor,
   parseQuoteBody,
   type QuoteBody,
   type QuoteHistory,
@@ -30,11 +34,10 @@ import {
 } from "@/src/domain/quotations/drafts";
 import { record } from "@/src/domain/projects/projects";
 import { decimal, money, multiply, php } from "@/src/domain/quotations/decimal";
-import { MrfDisclosureChevron } from "@/src/features/requests/MrfDisclosureChevron";
 import { QuotationOriginals } from "./QuotationOriginals";
 import { quotedSupplierFields, type QuotationIntakeStatus } from "@/src/domain/quotations/intake";
-import { QuotationFinancialReview, RevisionActions, initialFinancialReview, quotationReviewIssues } from "./QuotationFinancialReview";
-import { reconcileFinancialRows } from "@/src/domain/quotations/financial";
+import { QuotationAdjustmentReview, QuotationFinancialReview, QuotationLineReview, RevisionActions, initialFinancialReview, quotationReviewIssues } from "./QuotationFinancialReview";
+import { calculateQuotation, isQuotationService, reconcileFinancialRows, type FinancialReview, type FinancialRow, type FinancialAdjustment, type QuotationCalculation } from "@/src/domain/quotations/financial";
 import { QuotationBatchIntake } from "./QuotationBatchIntake";
 import { useQuoteOperation } from "./use-quotation-operation";
 import { QuotationReviewNavigation } from "@/src/features/requests/QuotationReviewNavigation";
@@ -93,9 +96,9 @@ function SavedSource({
       {!body.lines.length && <p>No offered lines recorded.</p>}
       {body.lines.map((line, index) => (
         <details key={line.id}>
-          <summary>
+          <QuotationDisclosure>
             Line {index + 1}: {line.description || "Description not recorded"}
-          </summary>
+          </QuotationDisclosure>
           <dl>
             {(Object.keys(LINE_FIELDS) as LineKey[]).map((key) => (
               <div key={key}>
@@ -118,9 +121,9 @@ function SavedSource({
       {!body.adjustments.length && <p>No source adjustments recorded.</p>}
       {body.adjustments.map((row, index) => (
         <details key={row.id}>
-          <summary>
+          <QuotationDisclosure>
             Adjustment {index + 1}: {row.label || "Label not recorded"}
-          </summary>
+          </QuotationDisclosure>
           <dl>
             {(
               Object.keys(
@@ -182,16 +185,16 @@ function OriginalHistory({ value, label }: { value: unknown; label: string }) {
   });
   return (
     <details className="quotation-file-history">
-      <summary>
+      <QuotationDisclosure>
         {label} ({files.length})
-      </summary>
+      </QuotationDisclosure>
       <ul>
         {files.map((file, index) => (
           <li key={`${file.sha256}-${index}`}>
             <strong>{file.name}</strong> · {file.mime} ·{" "}
             {file.size.toLocaleString()} bytes
             <details>
-              <summary>SHA-256 fingerprint</summary>
+              <QuotationDisclosure>SHA-256 fingerprint</QuotationDisclosure>
               <code>{file.sha256}</code>
             </details>
           </li>
@@ -234,7 +237,7 @@ function HistoryDetails({
       />
       {savedBody && (
         <details>
-          <summary>Saved source data at this change</summary>
+          <QuotationDisclosure>Saved source data at this change</QuotationDisclosure>
           <SavedSource body={savedBody} view={view} />
         </details>
       )}
@@ -469,6 +472,10 @@ function SourceEditor({
   view,
   draft,
   setBody,
+  review,
+  calculation,
+  changeRole,
+  changeAdjustmentReview,
   dirty,
   reviewBusy,
   onSaved,
@@ -479,6 +486,10 @@ function SourceEditor({
   view: QuotationsView;
   draft: QuoteBody;
   setBody: (body: QuoteBody) => void;
+  review: FinancialReview;
+  calculation: QuotationCalculation;
+  changeRole: (id: string, patch: Partial<FinancialRow>) => void;
+  changeAdjustmentReview: (id: string, patch: Partial<FinancialAdjustment>) => void;
   dirty: boolean;
   reviewBusy: boolean;
   onSaved: (quote: QuotationDraft) => void;
@@ -506,6 +517,19 @@ function SourceEditor({
     !!view.request?.procurementReady;
   const busy = operation.busy || reviewBusy;
   const selectedLine = body.lines.find((line) => line.id === lineId);
+  const requestedItem = view.request?.items.find(item => item.id === selectedLine?.requestItemId);
+  const differingUnits = !!requestedItem && !!selectedLine?.unit.trim() &&
+    normalizeQuotationUnit(selectedLine.unit) !== normalizeQuotationUnit(requestedItem.unit);
+  const selectedReview = review.rows.find(row => row.id === lineId);
+  const renderLineField = (line: QuoteLine, key: LineKey) => (
+    <Field key={key} label={LINE_FIELDS[key]}>
+      <input name={`line-${key}`} value={line[key]} maxLength={4000}
+        onChange={event => changeLine(line.id, { [key]: event.target.value })} />
+    </Field>
+  );
+  const printedMismatch = (index: number) => calculation.comparisons.some(
+    comparison => comparison.label === `Line ${index + 1} printed total` && !comparison.matches,
+  );
   const run = async (command: QuoteInput) => {
     const result = await operation.run(command);
     if (result?.ok && result.quote) onSaved(result.quote);
@@ -518,7 +542,7 @@ function SourceEditor({
     setBody({
       ...body,
       lines: body.lines.map((line) =>
-        line.id === id ? { ...line, ...changes } : line,
+        line.id === id ? updateQuotationLineUnits(line, changes, view.request?.items ?? []) : line,
       ),
     });
   const headerInputs = (keys: HeaderKey[]) => (
@@ -551,13 +575,65 @@ function SourceEditor({
     </div>
   );
   const query = materialSearch.trim().toLowerCase();
-  const materialRows = body.lines.map((line, index) => ({
+  const goods = body.lines.map((line, index) => ({
     line, index,
     item: view.request?.items.find(item => item.id === line.requestItemId),
     confirmed: quote.matches.includes(line.id) && !dirty,
-  })).filter(({ line, item }) =>
+  })).filter(({ line }) => ["", "material"].includes(review.rows.find(row => row.id === line.id)?.role ?? ""));
+  const serviceNames = [
+    ...body.lines.filter((line, index) => isQuotationService(review.rows[index]?.role ?? "")).map(line => line.description),
+    ...body.adjustments.filter((_, index) => isQuotationService(review.adjustments[index]?.kind ?? "")).map(row => row.label),
+  ].map(name => name.trim().toLowerCase().replace(/\s+/g, " "));
+  const duplicateServiceNames = new Set(serviceNames.filter((name, index) => name && serviceNames.indexOf(name) !== index));
+  const materialRows = goods.filter(({ line, item }) =>
     (materialFilter === "all" || !item) &&
     (!query || [line.description, line.code, line.brand, line.specification, item?.name].join(" ").toLowerCase().includes(query)),
+  );
+  const renderSourceAdjustment = (row: QuoteBody["adjustments"][number], index: number) => (
+      <div className="quotation-adjustment" key={row.id}>
+        <h3>Source adjustment {index + 1}</h3>
+        <div className="form-grid">
+          {(
+            Object.keys(
+              ADJUSTMENT_FIELDS,
+            ) as (keyof typeof ADJUSTMENT_FIELDS)[]
+          ).map((key) => (
+            <Field key={key} label={ADJUSTMENT_FIELDS[key]}>
+              <input
+                disabled={!editable}
+                value={row[key]}
+                maxLength={key === "value" ? 80 : 4000}
+                onChange={(e) =>
+                  setBody({
+                    ...body,
+                    adjustments: body.adjustments.map((r) =>
+                      r.id === row.id
+                        ? { ...r, [key]: e.target.value }
+                        : r,
+                    ),
+                  })
+                }
+              />
+            </Field>
+          ))}
+        </div>
+        {editable && (
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() =>
+              setBody({
+                ...body,
+                adjustments: body.adjustments.filter(
+                  (r) => r.id !== row.id,
+                ),
+              })
+            }
+          >
+            Remove source adjustment
+          </button>
+        )}
+      </div>
   );
   const openAction = (target: "history" | "revision" | "status") => {
     actions.current?.hidePopover();
@@ -628,16 +704,16 @@ function SourceEditor({
       <div className="quotation-capture form-stack">
         <fieldset disabled={busy}>
           <details className="panel quote-core-details">
-            <summary><span>Supplier and quotation details</span><MrfDisclosureChevron /></summary>
+            <QuotationDisclosure>Supplier and quotation details</QuotationDisclosure>
             {headerInputs([...supplierFields, ...headerFields])}
             <details>
-              <summary>Stated financial source values</summary>
+              <QuotationDisclosure>Stated financial source values</QuotationDisclosure>
               {headerInputs(financialFields)}
             </details>
           </details>
           <section className="quote-material-workspace" aria-labelledby="offered-materials-heading">
             <div className="quote-editor-material-heading">
-              <div><h3 id="offered-materials-heading">Offered materials · {body.lines.length}</h3>
+              <div><h3 id="offered-materials-heading">Goods · {goods.length}</h3>
                 <p className="helper-note">Compare quantities, prices and material links with the supplier original.</p></div>
               {editable && <button type="button" className="button secondary"
                 onClick={() => setBody({ ...body, lines: [...body.lines, emptyQuoteLine()] })}>Add offered line</button>}
@@ -666,7 +742,10 @@ function SourceEditor({
                             onChange={event => changeLine(line.id, { description: event.target.value })} />
                           <Field label="Requested item">
                             <select disabled={!editable} aria-label={`Requested material ${index + 1}`} value={line.requestItemId ?? ""}
-                              onChange={event => changeLine(line.id, { requestItemId: event.target.value || null })}>
+                              onChange={event => {
+                                changeLine(line.id, { requestItemId: event.target.value || null });
+                                if (event.target.value) changeRole(line.id, { role: "material" });
+                              }}>
                               <option value="">Unmatched / extra offer</option>
                               {line.requestItemId && !item && <option value={line.requestItemId}>Previously linked item unavailable</option>}
                               {view.request?.items.map(requested => <option key={requested.id} value={requested.id}>{requested.name} · {requested.unit}</option>)}
@@ -689,91 +768,56 @@ function SourceEditor({
                         </div></td>
                       </tr>
                     ))}
-                    {!materialRows.length && <tr><td colSpan={7}>{body.lines.length ? "No materials match your search and filter." : "No offered lines recorded."}</td></tr>}
+                    {!materialRows.length && <tr><td colSpan={7}>{goods.length ? "No materials match your search and filter." : "No goods recorded."}</td></tr>}
                   </tbody>
                 </table>
               </div>
-              {body.lines.length > 0 && <div className="live-quote-table-footer">
-                {materialRows.length === body.lines.length ? `1–${body.lines.length} of ${body.lines.length}` : `${materialRows.length} of ${body.lines.length}`} materials
+              {goods.length > 0 && <div className="live-quote-table-footer">
+                {materialRows.length === goods.length ? `1–${goods.length} of ${goods.length}` : `${materialRows.length} of ${goods.length}`} materials
               </div>}
             </div>
           </section>
-          <details className="panel">
-            <summary>
-              Stated discounts, charges, tax and source service rows
-            </summary>
-            {body.adjustments.map((row, index) => (
-              <div className="quotation-adjustment" key={row.id}>
-                <h3>Source adjustment {index + 1}</h3>
-                <div className="form-grid">
-                  {(
-                    Object.keys(
-                      ADJUSTMENT_FIELDS,
-                    ) as (keyof typeof ADJUSTMENT_FIELDS)[]
-                  ).map((key) => (
-                    <Field key={key} label={ADJUSTMENT_FIELDS[key]}>
-                      <input
-                        disabled={!editable}
-                        value={row[key]}
-                        maxLength={key === "value" ? 80 : 4000}
-                        onChange={(e) =>
-                          setBody({
-                            ...body,
-                            adjustments: body.adjustments.map((r) =>
-                              r.id === row.id
-                                ? { ...r, [key]: e.target.value }
-                                : r,
-                            ),
-                          })
-                        }
-                      />
-                    </Field>
-                  ))}
-                </div>
-                {editable && (
-                  <button
-                    type="button"
-                    className="button secondary"
-                    onClick={() =>
-                      setBody({
-                        ...body,
-                        adjustments: body.adjustments.filter(
-                          (r) => r.id !== row.id,
-                        ),
-                      })
-                    }
-                  >
-                    Remove source adjustment
-                  </button>
-                )}
-              </div>
-            ))}
-            {editable && (
-              <button
-                type="button"
-                className="button secondary"
-                onClick={() =>
-                  setBody({
-                    ...body,
-                    adjustments: [
-                      ...body.adjustments,
-                      {
-                        id: crypto.randomUUID(),
-                        label: "",
-                        kind: "",
-                        basis: "",
-                        value: "",
-                        taxable: "",
-                        sourceDetails: "",
-                      },
-                    ],
-                  })
-                }
-              >
-                Add source adjustment
-              </button>
-            )}
-          </details>
+          <section className="panel quote-source-adjustments">
+            <h3>Services</h3>
+            {!review.rows.some(row => isQuotationService(row.role)) &&
+              !review.adjustments.some(row => isQuotationService(row.kind)) &&
+              <p className="muted">No services recorded. Use Line details to move a quoted charge here.</p>}
+            {body.lines.map((line, index) => {
+              const row = review.rows.find(value => value.id === line.id);
+              if (!row || !isQuotationService(row.role)) return null;
+              return <div key={line.id}>
+                <button type="button" className="text-link" onClick={() => setLineId(line.id)}>Line details</button>
+                <QuotationLineReview source={line} index={index} row={row} fieldsDisabled={!editable || busy}
+                  printedMismatch={printedMismatch(index)} onChange={patch => changeRole(line.id, patch)} />
+                {editable && <button type="button" className="button secondary" disabled={busy}
+                  onClick={() => changeRole(line.id, { role: "material" })}>Move to goods</button>}
+              </div>;
+            })}
+            {body.adjustments.map((source, index) => {
+              const row = review.adjustments.find(value => value.id === source.id);
+              return row && isQuotationService(row.kind) && <div key={row.id}>
+                <QuotationAdjustmentReview source={source} index={index} row={row} fieldsDisabled={!editable || busy}
+                  onChange={patch => changeAdjustmentReview(row.id, patch)} />
+                <details>
+                  <QuotationDisclosure>Source charge details</QuotationDisclosure>
+                  {renderSourceAdjustment(source, index)}
+                </details>
+              </div>;
+            })}
+            {!!duplicateServiceNames.size && <p role="status">
+              Review possible duplicate charges for {[...duplicateServiceNames].join(", ")}. Use the reference-only classification to exclude a duplicate.
+            </p>}
+          </section>
+          {review.rows.some(row => row.role && row.role !== "material" && !isQuotationService(row.role)) &&
+            <details className="panel quote-source-adjustments">
+              <QuotationDisclosure>Other quoted entries</QuotationDisclosure>
+              {body.lines.map((source, index) => {
+                const row = review.rows.find(value => value.id === source.id);
+                return row && row.role && row.role !== "material" && !isQuotationService(row.role) &&
+                  <QuotationLineReview key={row.id} source={source} index={index} row={row}
+                    fieldsDisabled={!editable || busy} printedMismatch={printedMismatch(index)} onChange={patch => changeRole(row.id, patch)} />;
+              })}
+            </details>}
         </fieldset>
       </div>
       {selectedLine && (
@@ -782,20 +826,11 @@ function SourceEditor({
           title="Offered line source details"
           onClose={() => setLineId(null)}
         >
-          <fieldset disabled={!editable || busy}>
+          <fieldset className="quote-line-source-fields" disabled={!editable || busy}>
             <div className="form-grid">
-              {(Object.keys(LINE_FIELDS) as LineKey[]).map((key) => (
-                <Field key={key} label={LINE_FIELDS[key]}>
-                  <input
-                    name={`line-${key}`}
-                    value={selectedLine[key]}
-                    maxLength={4000}
-                    onChange={(e) =>
-                      changeLine(selectedLine.id, { [key]: e.target.value })
-                    }
-                  />
-                </Field>
-              ))}
+              {(Object.keys(LINE_FIELDS) as LineKey[])
+                .filter(key => key !== "discountType" && key !== "discountValue")
+                .map(key => renderLineField(selectedLine, key))}
               <Field label="Source original">
                 <select
                   value={selectedLine.sourceFileId ?? ""}
@@ -822,12 +857,33 @@ function SourceEditor({
                 </select>
               </Field>
             </div>
+            <details className="quote-line-stated-discount" open={!!selectedLine.discountValue}>
+              <QuotationDisclosure>Separately stated line discount</QuotationDisclosure>
+              <div className="form-grid">
+                {renderLineField(selectedLine, "discountType")}
+                {renderLineField(selectedLine, "discountValue")}
+              </div>
+            </details>
           </fieldset>
-          <p>
-            Enter a positive conversion factor. Use 1 for the same units and
-            explain differences in units.
-          </p>
+          {selectedReview && !isQuotationService(selectedReview.role) &&
+            <QuotationLineReview source={selectedLine} index={body.lines.indexOf(selectedLine)}
+              row={selectedReview} fieldsDisabled={!editable || busy} printedMismatch={printedMismatch(body.lines.indexOf(selectedLine))}
+              onChange={patch => changeRole(selectedLine.id, patch)} />}
+          {differingUnits && requestedItem && <p role="status">
+            Quoted unit <strong>{selectedLine.unit}</strong> · MRF unit <strong>{requestedItem.unit}</strong>.
+            Verify how many {requestedItem.unit} are in one {selectedLine.unit}, then explain the conversion.
+          </p>}
           <div className="form-actions">
+            {editable && !isQuotationService(selectedReview?.role ?? "") && <button type="button" className="button secondary" disabled={busy} onClick={() => {
+              const role = /^(delivery|freight|shipping)\b/i.test(selectedLine.description.trim()) ? "shipping" : "other";
+              changeRole(selectedLine.id, { role });
+              setLineId(null);
+            }}>Move to services</button>}
+            {editable && selectedReview?.role === "material" &&
+              <button type="button" className="button secondary" disabled={busy} onClick={() => {
+                changeRole(selectedLine.id, { role: "reference" });
+                setLineId(null);
+              }}>Mark as reference only</button>}
             {editable && (
               <button
                 type="button"
@@ -923,12 +979,18 @@ function FocusedQuotation({
 }) {
   const [localSave, setLocalSave] = useState<QuotationDraft>();
   const quote = localSave && BigInt(localSave.version) > BigInt(saved.version) ? localSave : saved;
+  const draftBody = (current: QuotationDraft) => {
+    if (current.state !== "draft" || view.role !== "Procurement" || !view.request?.procurementReady) return current.body;
+    const items = view.request.items;
+    return { ...current.body, lines: current.body.lines.map(line =>
+      withDefaultQuotationFactor(line, items.find(item => item.id === line.requestItemId))) };
+  };
   const [basis, setBasis] = useState(quote);
-  const [body, setBody] = useState(quote.body);
+  const [body, setBody] = useState(() => draftBody(quote));
   const [reviewInput, setReview] = useState(() => initialFinancialReview(quote));
   const [retry, setRetry] = useState<ReviewSubmission | null>(null);
   const operation = useQuoteOperation();
-  const sourceDirty = JSON.stringify(body) !== JSON.stringify(basis.body);
+  const sourceDirty = JSON.stringify(body) !== JSON.stringify(draftBody(basis));
   const financialDirty = JSON.stringify(reviewInput) !== JSON.stringify(initialFinancialReview(basis));
   const dirty = sourceDirty || financialDirty;
   const stale = basis.version !== quote.version || basis.fileVersion !== quote.fileVersion ||
@@ -936,7 +998,7 @@ function FocusedQuotation({
     basis.family?.currentMrfArchiveId !== quote.family?.currentMrfArchiveId;
   const reset = (current: QuotationDraft) => {
     setBasis(current);
-    setBody(current.body);
+    setBody(draftBody(current));
     setReview(initialFinancialReview(current));
   };
   if (stale && !dirty && !operation.conflict && !operation.busy && !retry) reset(quote);
@@ -952,6 +1014,16 @@ function FocusedQuotation({
   }, [dirty]);
 
   const review = reconcileFinancialRows(reviewInput, body);
+  const calculation = calculateQuotation(body, review);
+  const changeRole = (id: string, patch: Partial<FinancialRow>) => {
+    if (patch.role && patch.role !== "material") {
+      setBody(current => ({ ...current, lines: current.lines.map(line =>
+        line.id === id ? { ...line, requestItemId: null } : line) }));
+    }
+    setReview({ ...review, rows: review.rows.map(row => row.id === id ? { ...row, ...patch } : row) });
+  };
+  const changeAdjustmentReview = (id: string, patch: Partial<FinancialAdjustment>) =>
+    setReview({ ...review, adjustments: review.adjustments.map(row => row.id === id ? { ...row, ...patch } : row) });
   const adopt = (current: QuotationDraft) => {
     setLocalSave(current);
     reset(current);
@@ -974,7 +1046,7 @@ function FocusedQuotation({
   };
   const reviewLatest = (keepEdits: boolean) => {
     setBasis(quote);
-    if (!keepEdits || !sourceDirty) setBody(quote.body);
+    if (!keepEdits || !sourceDirty) setBody(draftBody(quote));
     if (!keepEdits || !financialDirty) setReview(initialFinancialReview(quote));
     operation.reviewed();
   };
@@ -982,11 +1054,12 @@ function FocusedQuotation({
     <>
       <div id="quotation-source" className="purchasing-anchor">
         <SourceEditor quote={quote} view={view} draft={body} setBody={setBody} dirty={dirty}
+          review={review} calculation={calculation} changeRole={changeRole} changeAdjustmentReview={changeAdjustmentReview}
           reviewBusy={operation.busy || !!retry} onSaved={adopt} openQuote={openQuote}
           history={<QuotationHistory view={view} quoteId={quote.id} />} />
       </div>
       <div id="quotation-financial" className="purchasing-anchor">
-        <QuotationFinancialReview quote={quote} view={view} body={body} review={review}
+        <QuotationFinancialReview quote={quote} view={view} body={body} setBody={setBody} review={review} calculation={calculation}
           onReviewChange={(change) => setReview(typeof change === "function" ? change(review) : change)}
           basis={basis} dirty={dirty} stale={stale} onReviewLatest={reviewLatest}
           busy={operation.busy} conflict={operation.conflict} error={operation.error} notice={operation.notice}

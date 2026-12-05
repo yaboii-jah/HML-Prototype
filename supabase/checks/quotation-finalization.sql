@@ -37,7 +37,7 @@ begin
   end loop;
   site:=actors->site_id::text; manager:=actors->manager_id::text; buyer:=actors->buyer_id::text; reader:=actors->reader_id::text;
   form:=jsonb_build_object('scopeId',scope,'requestDate','2026-11-05','sourceRef','','requestedBy','Site','approvedBy','PM','purchaser','Buyer','financeOfficer','Finance','specialInstructions','',
-    'items',jsonb_build_array(jsonb_build_object('id',item_id,'name','Cement','unit','bag','quantity','10','neededDate','2026-11-05','purpose','','location','Site','remarks','')));
+    'items',jsonb_build_array(jsonb_build_object('id',item_id,'name','Cement','unit',case when quote_only then 'PCS' else 'bag' end,'quantity','10','neededDate','2026-11-05','purpose','','location','Site','remarks','')));
   saved:=public.request_command(site,jsonb_build_object('type','createDraft','requestId',gen_random_uuid(),'projectId',project,'draft',form))->'record'; mrf:=(saved->>'id')::uuid;
   insert into private.project_document_folders(id,project_id,folder_id,root_id,name) values(mapping,project,'finalization-folder-'||project,'fixture-root','Fixture');
   insert into private.request_documents(id,request_id,folder_mapping_id,drive_file_id,name,size,sha256,uploader_id,uploader_name)
@@ -53,7 +53,7 @@ begin
   supplier:=(public.supplier_command(buyer,jsonb_build_object('type','createSupplier','requestId',gen_random_uuid(),'profile',jsonb_build_object('name','Finalization supplier '||project,'address','','tin','','contactName','','email','','phone','','accreditationNote','')))->>'supplierId')::uuid;
   foreach k in array array['supplierName','address','tin','contactName','email','phone','ref','date','validUntil','currency','paymentTerms','deliveryTerms','availability','leadDays','notes','taxStatus','priceBasis','financialNotes','vatRate','printedSubtotal','printedTax','printedTotal'] loop body:=body||jsonb_build_object(k,''); end loop;
   foreach k in array array['description','code','unit','quantity','unitPrice','brand','specification','conversionFactor','varianceReason','discountType','discountValue','taxLabel','taxRate','printedTotal','discrepancyNote','leadTime','notes','sourcePage'] loop line:=line||jsonb_build_object(k,''); end loop;
-  line:=line||jsonb_build_object('id',line_id,'requestItemId',item_id,'sourceFileId',null,'description','Cement','unit','bag','quantity','1','unitPrice','112','conversionFactor','1');
+  line:=line||jsonb_build_object('id',line_id,'requestItemId',item_id,'sourceFileId',null,'description','Cement','unit',case when quote_only then 'PCS' else 'bag' end,'quantity','1','unitPrice','112','conversionFactor','1');
   body:=body||jsonb_build_object('ref','FN-1','date','2026-11-05','paymentTerms','30 days','deliveryTerms','Delivered','vatRate','12','lines',jsonb_build_array(line),'adjustments','[]'::jsonb);
   if quote_only then
     supplier:=null;
@@ -97,6 +97,18 @@ begin
     saved:=result->'quote';
     command:=command||jsonb_build_object('type','confirmAndFinalize','requestId',gen_random_uuid(),
       'expectedVersion',saved->>'version','body',jsonb_set(body,'{notes}','"Final edits"'));
+    begin
+      perform public.quotation_financial_command(buyer,jsonb_set(command,'{body,lines,0,unit}','"BOX"'),calculation);
+      raise exception 'Different units finalized without a conversion explanation';
+    exception when sqlstate 'P4504' then null; end;
+    begin
+      result:=public.quotation_financial_command(buyer,jsonb_set(command,'{body,lines,0,unit}','"PIECES"'),calculation);
+      if result#>>'{quote,body,lines,0,unit}' is distinct from 'PIECES'
+        or result#>>'{quote,state}' is distinct from 'finalized' then
+        raise exception 'Unit aliases did not finalize with the original label';
+      end if;
+      raise exception 'Revert unit alias fixture' using errcode='P9999';
+    exception when sqlstate 'P9999' then null; end;
     begin
       perform public.quotation_financial_command(buyer,command||jsonb_build_object('expectedVersion','1'),calculation);
       raise exception 'Stale source or financial settings finalized';

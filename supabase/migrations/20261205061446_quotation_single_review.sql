@@ -1,6 +1,6 @@
 -- One Procurement action composes the existing capture, review and revision
 -- commands in a transaction. The outer receipt covers the entire action.
-create function private.quotation_review_command(actor jsonb, command jsonb, calculation jsonb)
+create or replace function private.quotation_review_command(actor jsonb, command jsonb, calculation jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
 <<review_action>>
 declare
@@ -67,8 +67,13 @@ begin
       select 1 from jsonb_array_elements(linked_lines) line
       left join public.material_request_items item on item.id=(line->>'requestItemId')::uuid
       where item.id is null or btrim(line->>'description')='' or btrim(line->>'unit')=''
+        or nullif(btrim(item.data->>'unit'),'') is null
         or line->>'conversionFactor'=''
-        or (line->>'unit' is distinct from item.data->>'unit' and btrim(line->>'varianceReason')='')
+        or (
+          regexp_replace(lower(regexp_replace(line->>'unit', '^[[:space:]]+|[[:space:]]+$', '', 'g')), '^(pc|pcs|piece|pieces)$', 'pcs') is distinct from
+          regexp_replace(lower(regexp_replace(item.data->>'unit', '^[[:space:]]+|[[:space:]]+$', '', 'g')), '^(pc|pcs|piece|pieces)$', 'pcs')
+          and btrim(line->>'varianceReason')=''
+        )
     ) then
       raise exception 'Review the linked materials and unit conversions' using errcode='P4504';
     end if;

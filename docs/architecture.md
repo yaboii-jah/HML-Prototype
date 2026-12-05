@@ -147,6 +147,8 @@ Unit 4.9 supplies Accounting review and commitments. Checked Procurement submiss
 
 Approval atomically freezes exact inputs/results/source/terms/actor, a gross-before-EWT commitment and durable approved-PDF intent. Immutable commitment/release entries serialize through actual parent-project updates with allocation edits; allocations cannot fall below active gross commitments. Submission reserves no money. Non-Site views distinguish unallocated project budget from uncommitted scope allocation. Payment/spending follow the separate 4.11 contract below.
 
+A supplier-stated tax is a source-bound fixed adjustment included in quotation and PO gross. Partial POs require the supplier-confirmed charge for the selected scope. Accounting approves the exact additional withholding, including an explicit zero, with a reason. The retained approval and live payable use that amount and the approved PDF renders from the frozen calculation. Revocation restores the submitted calculation for the next review and preserves the earlier approval snapshot.
+
 Approved source acceptance survives quotation expiry/replacement; withdrawal/inactivity block progress without releasing commitments. Document-only MRF correction requires existing Procurement historical-quotation reconfirmation plus eligible Accounting attestation to the exact corrected archive. Neither changes quotation selection or frozen financial history. Approved PDFs use immutable snapshots, saved exact calculations, stable approval timestamps/provider identities, current Accounting archive authority and separately attributed retries. Late completion cannot restore revoked approval. Supplier sending follows the separate 4.10 contract below.
 
 ### Supplier issuance

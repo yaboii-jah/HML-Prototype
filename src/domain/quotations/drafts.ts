@@ -44,7 +44,7 @@ export const LINE_FIELDS = {
   unitPrice: "Quoted unit price",
   brand: "Brand",
   specification: "Specification",
-  conversionFactor: "Requested units per offered unit",
+  conversionFactor: "MRF units per quoted unit",
   varianceReason: "Unit/specification explanation",
   discountType: "Stated discount basis",
   discountValue: "Stated discount value",
@@ -367,6 +367,39 @@ export function emptyQuoteLine(): QuoteLine {
     sourceFileId: null,
   };
 }
+
+export function normalizeQuotationUnit(unit: string) {
+  const label = unit.trim().toLowerCase();
+  return ["pc", "pcs", "piece", "pieces"].includes(label) ? "pcs" : label;
+}
+
+type RequestedQuotationItem = NonNullable<QuotationsView["request"]>["items"][number];
+
+export function withDefaultQuotationFactor(line: QuoteLine, item?: RequestedQuotationItem): QuoteLine {
+  if (!item || line.conversionFactor.trim()) return line;
+  return {
+    ...line,
+    conversionFactor: "1",
+    varianceReason: normalizeQuotationUnit(line.unit) === normalizeQuotationUnit(item.unit) ? line.varianceReason : "",
+  };
+}
+
+export function updateQuotationLineUnits(
+  line: QuoteLine,
+  changes: Partial<QuoteLine>,
+  items: readonly RequestedQuotationItem[],
+): QuoteLine {
+  const next = { ...line, ...changes };
+  const currentItem = items.find(item => item.id === line.requestItemId);
+  const nextItem = items.find(item => item.id === next.requestItemId);
+  if (normalizeQuotationUnit(line.unit) !== normalizeQuotationUnit(next.unit) ||
+    normalizeQuotationUnit(currentItem?.unit ?? "") !== normalizeQuotationUnit(nextItem?.unit ?? "")) {
+    next.conversionFactor = "";
+    next.varianceReason = "";
+  }
+  return "unit" in changes || "requestItemId" in changes ? withDefaultQuotationFactor(next, nextItem) : next;
+}
+
 export function parseQuoteCommand(value: unknown): QuoteCommand | null {
   const raw = record(value);
   if (!raw || !quoteUuid(raw.requestId)) return null;

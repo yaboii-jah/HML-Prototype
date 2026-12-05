@@ -1,6 +1,6 @@
 # Progress Tracker
 
-**Last reviewed on 2026-12-04.** Start with the current-state sections and consult completed evidence as needed. See the [overview](project-overview.md), [architecture](architecture.md), [checklist](checklist.md) and [workflow rules](ai-workflow-rules.md).
+**Last reviewed on 2026-12-05.** Start with the current-state sections and consult completed evidence as needed. See the [overview](project-overview.md), [architecture](architecture.md), [checklist](checklist.md) and [workflow rules](ai-workflow-rules.md).
 
 ## Current Phase
 
@@ -53,6 +53,20 @@
 - On 2026-12-04, all four [Verify jobs](https://github.com/yaboii-jah/HML-Prototype/actions/runs/47229612670) and [Database foundation](https://github.com/yaboii-jah/HML-Prototype/actions/runs/47229612329) passed at `303c49c` after the browser tests were updated for the current Add material and site receiving dialogs. [PR #69](https://github.com/yaboii-jah/HML-Prototype/pull/69) merged into `staging` at `5e9e2eb`. The Vercel preview failed and remains deferred.
 
 ## In Progress
+
+- Step 02 puts quoted totals in a receipt, consolidates source charges under **Quote adjustments**, and links printed mismatches to the relevant fields. Optional goods stay in the quoted total and are selected at award. A separately stated supplier tax flows into PO gross. Accounting records and freezes additional withholding or an explicit zero. The disposable quotation and Accounting fixtures verified award conversion, approval, revocation, and retained calculations. Generated database types matched. The supplier-tax migration is pending in Staging.
+- On 2026-12-05, the production build, 512 automated tests, and public browser regression passed. The [desktop](../.verification/quotation-receipt/1440-dark.png) and [phone](../.verification/quotation-receipt/375-light.png) captures show the adjusted receipt and form spacing. Isolated Edge checked the receipt, optional preview and mismatch focus at 320, 375, and 1440 px in both themes.
+- Staging application requires database CI evidence for the current migration files. The saved report covers an earlier migration set. Obtain a passing report for the single-review and supplier-tax changes before applying them to ConstructSync Staging.
+
+- Step 02 defaults blank conversion factors to 1 for linked draft lines. The editor and single-review transaction treat PC, PCS, PIECE and PIECES as equivalent. Different units still require a conversion explanation. Desktop and phone Edge fixtures, rollback-only quotation SQL and generated types passed. The updated migration remains pending in Staging.
+
+- Step 02 simplified **Line details**. Ordinary goods show the captured source fields and row actions. Financial controls appear for separately stated discounts, zero prices, printed-total discrepancies, or saved exceptions. Desktop and phone Edge fixtures verified the ordinary and exception states.
+
+- Step 02 separates Goods and Services, puts classification on individual records, and uses prototype-style VAT radio cards. Local Edge checks covered moving lines between Goods and Services, clearing the MRF link, and VAT controls on desktop and phone in both themes.
+
+- Step 02 uses the same right-aligned disclosure chevron in quotation details, adjustments, financial review and change history. Desktop and phone Edge fixtures checked alignment and keyboard disclosure in both themes.
+
+- Step 02 added space below Offered materials and balanced the stated-adjustments panel when collapsed or expanded. Desktop and phone Edge checks passed in both themes with zero and multiple adjustments.
 
 - Step 02 redesigned **Quotation documents** around per-file Open, Download, Replace and Remove actions. The standard checks and public browser suite passed. Desktop and phone Edge fixtures in light and dark covered the file list, cancel focus, failed replacement and retry, concurrent file changes, read-only access and preserved draft edits. The user approved the dialog layout on 2026-12-05.
 
