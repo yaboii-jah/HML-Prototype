@@ -33,6 +33,7 @@ export function ProcurementWorkspace({ initial }: { initial: ProcurementView }) 
   const visibleSteps = canSourceStock ? steps : steps.filter(step => step.id !== "stock");
   const stage = visibleSteps.find(step => step.id === search.get("step"))?.id ?? visibleSteps[0].id;
   const quote = search.get("quote")?.toLowerCase() ?? null;
+  const quotationMode = search.get("quotations") === "all" ? "all" : "focused";
   const po = search.get("po");
   const validPo = po && records.some(record => record.kind === "po" && record.id === po) ? po : undefined;
 
@@ -45,13 +46,14 @@ export function ProcurementWorkspace({ initial }: { initial: ProcurementView }) 
     }
   }, []);
 
-  function navigate(step: ProcurementStep, selection?: { key: "quote" | "po"; id: string | null }) {
+  function navigate(step: ProcurementStep, selection?: { key: "quote" | "po" | "quotations"; id: string | null }) {
     const url = new URL(window.location.href);
     url.searchParams.set("step", step);
     url.hash = "";
     if (selection) {
       if (selection.id) url.searchParams.set(selection.key, selection.id);
       else url.searchParams.delete(selection.key);
+      if (selection.key === "quote") url.searchParams.delete("quotations");
     }
     if (url.href !== window.location.href) window.history.pushState(null, "", url);
   }
@@ -60,7 +62,7 @@ export function ProcurementWorkspace({ initial }: { initial: ProcurementView }) 
     const current = quote ?? quotations.quotes[0]?.id;
     if (id && id !== current && quoteDirty && !window.confirm("Discard unsaved changes to this quotation?")) return;
     if (id && id !== current) setQuoteDirty(false);
-    navigate("review", id ? { key: "quote", id } : undefined);
+    navigate("review", id ? { key: "quote", id } : { key: "quotations", id: null });
   }
 
   if (!request) return <p role="status">This request is unavailable.</p>;
@@ -98,6 +100,8 @@ export function ProcurementWorkspace({ initial }: { initial: ProcurementView }) 
       <RecordModalVisibility.Provider value={stage === "review"}>
         <QuotationDraftWorkspace initial={quotations} workspace={{
           quoteId: quote,
+          mode: quotationMode,
+          setMode: mode => navigate("review", { key: "quotations", id: mode === "all" ? "all" : null }),
           openQuote: id => navigate("review", { key: "quote", id }),
           onDirtyChange: setQuoteDirty,
         }} />

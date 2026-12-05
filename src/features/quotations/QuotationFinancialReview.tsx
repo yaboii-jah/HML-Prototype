@@ -14,6 +14,7 @@ import {
 import {
   calculateQuotation,
   emptyFinancialReview,
+  prefillFinancialReview,
   quotationHeaderIssues,
   reconcileFinancialRows,
   type FinancialReview,
@@ -34,6 +35,10 @@ const roleLabels = {
   summary: "Source summary (count once)",
   reference: "Reference-only alternative",
 };
+
+function initialFinancialReview(quote: QuotationDraft) {
+  return quote.financial?.review ?? prefillFinancialReview(quote.body);
+}
 const basisLabels = {
   "": "Choose calculation basis",
   materials: "Materials after line discounts",
@@ -99,6 +104,40 @@ export function CalculationSummary({
 }) {
   return (
     <>
+      <dl className="quotation-calculation-totals">
+        <div>
+          <dt>Materials after line discounts</dt>
+          <dd>{php(calculation.materials)}</dd>
+        </div>
+        <div>
+          <dt>Subtotal before added VAT</dt>
+          <dd>{php(calculation.subtotal)}</dd>
+        </div>
+        <div>
+          <dt>
+            {review.priceBasis === "inclusive"
+              ? "VAT included (aggregate)"
+              : "VAT added / component rounding"}
+          </dt>
+          <dd>{php(calculation.vat)}</dd>
+        </div>
+        <div>
+          <dt>Quotation total</dt>
+          <dd>{php(calculation.gross)}</dd>
+        </div>
+        <div>
+          <dt>Goods EWT</dt>
+          <dd>{php(calculation.ewtGoods)}</dd>
+        </div>
+        <div>
+          <dt>Services EWT</dt>
+          <dd>{php(calculation.ewtServices)}</dd>
+        </div>
+        <div>
+          <dt>Supplier payable after EWT</dt>
+          <dd>{php(calculation.net)}</dd>
+        </div>
+      </dl>
       <details>
         <summary>Reviewed row calculations</summary>
         <div className="quotation-source-table">
@@ -134,42 +173,10 @@ export function CalculationSummary({
           </table>
         </div>
       </details>
-      <dl className="quotation-calculation-totals">
-        <div>
-          <dt>Materials after line discounts</dt>
-          <dd>{php(calculation.materials)}</dd>
-        </div>
-        <div>
-          <dt>Subtotal before added VAT</dt>
-          <dd>{php(calculation.subtotal)}</dd>
-        </div>
-        <div>
-          <dt>
-            {review.priceBasis === "inclusive"
-              ? "VAT included (aggregate)"
-              : "VAT added / component rounding"}
-          </dt>
-          <dd>{php(calculation.vat)}</dd>
-        </div>
-        <div>
-          <dt>Gross quotation amount</dt>
-          <dd>{php(calculation.gross)}</dd>
-        </div>
-        <div>
-          <dt>Goods EWT</dt>
-          <dd>{php(calculation.ewtGoods)}</dd>
-        </div>
-        <div>
-          <dt>Services EWT</dt>
-          <dd>{php(calculation.ewtServices)}</dd>
-        </div>
-        <div>
-          <dt>Net after EWT</dt>
-          <dd>{php(calculation.net)}</dd>
-        </div>
-      </dl>
       {!!calculation.comparisons.length && (
-        <div className="quotation-source-table">
+        <details>
+          <summary>Printed amount reconciliation</summary>
+          <div className="quotation-source-table">
           <table>
             <caption>Printed amounts and their reviewed basis</caption>
             <thead>
@@ -193,7 +200,8 @@ export function CalculationSummary({
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+        </details>
       )}
       <details>
         <summary>Calculation bases and rounding</summary>
@@ -345,7 +353,7 @@ function SourceDifferences({
   );
 }
 
-function RevisionActions({
+export function RevisionActions({
   quote,
   view,
   openQuote,
@@ -690,17 +698,15 @@ export function QuotationFinancialReview({
   view,
   sourceDirty,
   onDirtyChange,
-  openQuote,
 }: {
   quote: QuotationDraft;
   view: QuotationsView;
   sourceDirty: boolean;
   onDirtyChange?: (dirty: boolean) => void;
-  openQuote?: (id: string) => void;
 }) {
   const [basis, setBasis] = useState(quote);
   const [review, setReview] = useState<FinancialReview>(
-    () => quote.financial?.review || emptyFinancialReview(quote.body),
+    () => initialFinancialReview(quote),
   );
   const [finalizeOpen, setFinalizeOpen] = useState(false);
   const operation = useQuoteOperation();
@@ -712,13 +718,17 @@ export function QuotationFinancialReview({
     !!view.request?.procurementReady;
   const dirty =
     JSON.stringify(review) !==
-    JSON.stringify(basis.financial?.review || emptyFinancialReview(basis.body));
+    JSON.stringify(initialFinancialReview(basis));
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
   const stale =
     basis.contentVersion !== quote.contentVersion ||
     basis.state !== quote.state ||
     basis.fileVersion !== quote.fileVersion ||
     basis.financial?.version !== financial?.version;
+  if (stale && !dirty && !operation.conflict) {
+    setBasis(quote);
+    setReview(initialFinancialReview(quote));
+  }
   const calculation = calculateQuotation(
     quote.body,
     reconcileFinancialRows(review, quote.body),
@@ -759,7 +769,7 @@ export function QuotationFinancialReview({
     }));
   const adopt = (saved: QuotationDraft) => {
     setBasis(saved);
-    setReview(saved.financial?.review || emptyFinancialReview(saved.body));
+    setReview(initialFinancialReview(saved));
     operation.reviewed();
   };
   return (
@@ -775,6 +785,8 @@ export function QuotationFinancialReview({
           and supplier originals.
         </p>
         <p>Offer validity: {quote.body.validUntil || "Not recorded"}.</p>
+        <div className="live-quote-financial-layout">
+        <div className="live-quote-financial-fields">
         {quote.state === "draft" && view.role === "Procurement" ? (
           <>
             {(stale || operation.conflict) && (
@@ -834,8 +846,9 @@ export function QuotationFinancialReview({
                 if (result?.ok && result.quote) adopt(result.quote);
               }}
             >
-              <fieldset disabled={!editable || operation.busy}>
-                <legend>Reviewed financial basis</legend>
+              <fieldset className="live-quote-vat" disabled={!editable || operation.busy}>
+                <legend>VAT treatment</legend>
+                {!financial.review && <p className="helper-note">Verify any prefilled values against the supplier original before saving the financial review.</p>}
                 <div className="quotation-financial-fields">
                   <Field label="Currency">
                     <input value="PHP" readOnly />
@@ -923,7 +936,8 @@ export function QuotationFinancialReview({
                   </Field>
                 </div>
               </fieldset>
-              <h3>Classify offered source rows</h3>
+              <details className="live-quote-financial-panel" open>
+              <summary>Classify offered source rows</summary>
               {!quote.body.lines.length && (
                 <p>
                   Add offered source rows above before reviewing their financial
@@ -1092,9 +1106,10 @@ export function QuotationFinancialReview({
                   </details>
                 );
               })}
-              {!!quote.body.adjustments.length && (
-                <h3>Classify source adjustments</h3>
-              )}
+              </details>
+              <section className="live-quote-financial-panel">
+              <h3>Quote-level adjustments</h3>
+              {!quote.body.adjustments.length && <p className="muted">No quotation discounts or extra charges.</p>}
               {quote.body.adjustments.map((source, index) => {
                 const row = review.adjustments.find(
                   (value) => value.id === source.id,
@@ -1210,6 +1225,7 @@ export function QuotationFinancialReview({
                   </details>
                 );
               })}
+              </section>
               <button
                 className="button secondary"
                 disabled={!editable || operation.busy || stale}
@@ -1217,10 +1233,6 @@ export function QuotationFinancialReview({
                 {operation.busy ? "Saving…" : "Save financial review"}
               </button>
             </form>
-            <h3>
-              {dirty ? "Unsaved calculation preview" : "Saved calculation"}
-            </h3>
-            <CalculationSummary calculation={calculation} review={review} />
             {!!readiness.length && (
               <div className="quotation-readiness" role="status">
                 <h3>Before finalizing</h3>
@@ -1269,21 +1281,52 @@ export function QuotationFinancialReview({
           </>
         ) : (
           <>
-            <SavedClassifications review={financial.review} quote={quote} />
-            {financial.calculation && financial.review ? (
-              <CalculationSummary
-                calculation={financial.calculation}
-                review={financial.review}
-              />
-            ) : (
-              <p>No financial calculation has been saved.</p>
-            )}
+            <section className="live-quote-financial-panel">
+              <h3>VAT treatment</h3>
+              <dl className="live-quote-vat-summary">
+                <div><dt>VAT status</dt><dd>{financial.review?.vatStatus || "Unrecorded"}</dd></div>
+                <div><dt>VAT rate (%)</dt><dd>{financial.review?.vatRate || "—"}</dd></div>
+                <div><dt>Quoted price basis</dt><dd>{financial.review?.priceBasis === "inclusive" ? "VAT-inclusive" : financial.review?.priceBasis === "exclusive" ? "VAT-exclusive" : "Unrecorded"}</dd></div>
+              </dl>
+            </section>
+            <section className="live-quote-financial-panel">
+              <h3>Quote-level adjustments</h3>
+              {quote.body.adjustments.length > 0 ? <ul>{quote.body.adjustments.map(row => {
+                const classified = financial.review?.adjustments.find(adjustment => adjustment.id === row.id);
+                return <li key={row.id}><strong>{row.label || "Source adjustment"}</strong> · {row.value || "Value unrecorded"}{classified?.kind ? " · " + classified.kind : ""}{classified?.reason ? " · " + classified.reason : ""}</li>;
+              })}</ul> : <p className="muted">No quotation discounts or extra charges.</p>}
+              {financial.review && <details>
+                <summary>Saved financial classifications</summary>
+                <SavedClassifications review={financial.review} quote={quote} />
+              </details>}
+            </section>
           </>
         )}
+        </div>
+        <aside className="live-quote-computations" aria-label="Quotation computations">
+          <h3>Quotation computations</h3>
+          {(quote.body.printedSubtotal || quote.body.printedTax || quote.body.printedTotal) && (
+            <dl className="quotation-calculation-totals">
+              {(["printedSubtotal", "printedTax", "printedTotal"] as const).map((field) =>
+                quote.body[field] && <div key={field}>
+                  <dt>{HEADER_FIELDS[field]}</dt>
+                  <dd>{php(quote.body[field])}</dd>
+                </div>,
+              )}
+            </dl>
+          )}
+          {quote.state === "draft" && view.role === "Procurement" ? <>
+            <p className="muted">{dirty || !financial.review ? "Unsaved calculation preview" : financial.checked ? "Financial review confirmed" : "Saved financial settings"}</p>
+            <CalculationSummary calculation={calculation} review={review} />
+          </> : financial.calculation && financial.review ? <>
+            <p className="muted">{financial.checked ? "Financial review confirmed" : "Saved calculation"}</p>
+            <CalculationSummary calculation={financial.calculation} review={financial.review} />
+          </> : <p>No financial calculation has been saved.</p>}
+        </aside>
+        </div>
         <InlineError message={operation.error} />
         {operation.notice && <p role="status">{operation.notice}</p>}
       </section>
-      <RevisionActions quote={quote} view={view} openQuote={openQuote} />
       {finalizeOpen && quote.state === "draft" && (
         <RecordModal
           open

@@ -34,7 +34,8 @@ export async function fakeDrive({ quotationIntake = false } = {}) {
           documentType: gemini.quotationType,
           header: { supplierName: { value: 'Printed Quotation Supplier', file: 1, page: 1 },
             ref: { value: 'Q-ORIGINAL', file: 1, page: 1 }, printedTax: { value: '0', file: 2, page: 1 },
-            paymentTerms: { value: 'Net 30', file: 2, page: 1 } },
+            paymentTerms: { value: 'Net 30', file: 2, page: 1 },
+            priceBasis: { value: 'Unit prices include 12% VAT', file: 1, page: 1 } },
           lines: [
             { file: 1, page: 1, description: 'Exact material from supplier', unit: 'pc', quantity: '12.125', unitPrice: '12345678901234567890.123456789012345678900' },
             { file: 2, page: 1, description: 'Continuation material', unit: 'box', quantity: '2.0050', unitPrice: '0.00' },

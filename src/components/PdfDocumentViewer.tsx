@@ -87,9 +87,21 @@ export function PdfDocumentViewer({ blob, fileName, sourceUrl, compact = false, 
         const findController = new PDFFindController({ eventBus: bus, linkService: links });
         instance = new PDFViewer({ container: container.current, viewer: pages.current, eventBus: bus, linkService: links, findController });
         viewer.current = instance; events.current = bus; links.setViewer(instance);
+        let fitInitialized = false;
+        const fitVisiblePage = () => {
+          if (disposed || !instance?.pagesCount) return;
+          const pageView = instance.getPageView(instance.currentPageNumber - 1);
+          // A hidden preview has no layout for PDF.js to measure or scroll.
+          if (!pageView?.div.offsetParent) return;
+          const preset = fitInitialized ? instance.currentScaleValue : "page-width";
+          fitInitialized = true;
+          if (["auto", "page-width", "page-fit"].includes(preset)) {
+            instance.currentScaleValue = preset;
+          }
+        };
         bus.on("pagesinit", () => {
           if (disposed || !instance) return;
-          instance.currentScaleValue = "page-width"; setCount(instance.pagesCount); setReady(true);
+          fitVisiblePage(); setCount(instance.pagesCount); setReady(true);
         });
         bus.on("pagechanging", (event: { pageNumber: number }) => { if (!disposed) { setPage(event.pageNumber); setPageInput(String(event.pageNumber)); } });
         bus.on("scalechanging", (event: { scale: number; presetValue?: string }) => { if (!disposed) setScale(event.presetValue || String(Math.round(event.scale * 100))); });
@@ -111,9 +123,7 @@ export function PdfDocumentViewer({ blob, fileName, sourceUrl, compact = false, 
         void instance.pagesPromise?.catch(() => {
           if (!disposed) setError(displayError);
         });
-        resize = new ResizeObserver(() => {
-          if (instance?.pagesCount && ["auto", "page-width", "page-fit"].includes(instance.currentScaleValue)) instance.currentScaleValue = instance.currentScaleValue;
-        });
+        resize = new ResizeObserver(fitVisiblePage);
         resize.observe(container.current);
       } catch (error) {
         if (disposed) return;

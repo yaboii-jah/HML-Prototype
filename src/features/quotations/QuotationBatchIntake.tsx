@@ -80,7 +80,8 @@ export function QuotationBatchIntake({ mrfId, editable, review, savedIds, onManu
   const { statuses, setStatuses, enabled, unavailableReason, error, beginOperation, endOperation } = useQuotationIntakeQueue(mrfId);
   const [groups, setGroups] = useState<Group[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [progress, setProgress] = useState("");
+  const [uploadProgress, setUploadProgress] = useState("");
+  const [extractionProgress, setExtractionProgress] = useState("");
   const [busy, setBusy] = useState(false);
   const [dismissed, setDismissed] = useState<string[]>([]);
   const process = async (ids: string[], cancel = false) => {
@@ -90,7 +91,8 @@ export function QuotationBatchIntake({ mrfId, editable, review, savedIds, onManu
     const current = () => !signal.aborted;
     setBusy(true);
     try {
-      const uploaded: string[] = [];
+      let extraction = Promise.resolve();
+      let extractionUncertain = false;
       const update = (id: string, status: QuotationIntakeStatus) => {
         if (!current()) return;
         setStatuses(list => status.id ? [...list.filter(item => item.id !== id), status] : list.filter(item => item.id !== id));
@@ -102,14 +104,15 @@ export function QuotationBatchIntake({ mrfId, editable, review, savedIds, onManu
           if (current()) setErrors(list => ({ ...list, [id]: problem instanceof Error ? problem.message : "Retry this quotation." }));
         }
       };
-      for (const id of ids) {
-        if (!current()) return;
+      for (const [index, id] of ids.entries()) {
+        if (!current()) break;
         await attempt(id, async () => {
           let status = statuses.find(group => group.id === id);
           const localGroup = groups.find(group => group.id === id);
           const files = localGroup?.files ?? [];
           if (cancel) {
-            if (status || localGroup?.submitted) await quotationIntakeAction(mrfId, { type: "cancel", intakeId: id });
+            if (status || localGroup?.submitted) await quotationIntakeAction(mrfId, { type: "cancel", intakeId: id }, signal);
+            if (!current()) return;
             setDismissed(list => [...list, id]);
             setGroups(list => list.filter(group => group.id !== id));
             return;
@@ -119,37 +122,52 @@ export function QuotationBatchIntake({ mrfId, editable, review, savedIds, onManu
             if (!status) {
               setGroups(list => list.map(group => group.id === id ? { ...group, submitted: true } : group));
               status = await quotationIntakeAction(mrfId, { type: "begin", batch: true, operationId: id,
-                files: local.map(({ file, sha256 }) => ({ name: file.name, mime: file.type, size: file.size, sha256 })) });
+                files: local.map(({ file, sha256 }) => ({ name: file.name, mime: file.type, size: file.size, sha256 })) }, signal);
               if (status.id !== id) throw Error("Quotation extraction is unavailable.");
               update(id, status);
             }
             if (!current()) return;
-            await uploadQuotationFiles(local, status.files.filter(file => !file.uploaded), "/api/quotation-intake/uploads", setProgress);
+            setUploadProgress(`Uploading group ${index + 1} of ${ids.length}…`);
+            await uploadQuotationFiles(local, status.files.filter(file => !file.uploaded), "/api/quotation-intake/uploads",
+              message => { if (current()) setUploadProgress(`Uploading group ${index + 1} of ${ids.length} · ${message}`); }, signal);
             if (!current()) return;
-            update(id, await quotationIntakeAction(mrfId, { type: "status", intakeId: id }));
+            update(id, await quotationIntakeAction(mrfId, { type: "status", intakeId: id }, signal));
           }
-          uploaded.push(id);
           if (current()) setGroups(list => list.map(group => group.id === id ? { ...group, files: [], submitted: true } : group));
+          extraction = extraction.then(async () => {
+            if (!current() || extractionUncertain) return;
+            await attempt(id, async () => {
+              setExtractionProgress(`Extracting group ${index + 1} of ${ids.length}…`);
+              const readStatus = () => quotationIntakeAction(mrfId, { type: "status", intakeId: id }, signal);
+              try {
+                let status = await quotationIntakeAction(mrfId, { type: "start", intakeId: id }, signal).catch(readStatus);
+                while (current() && active(status)) {
+                  update(id, status);
+                  await new Promise(resolve => setTimeout(resolve, 3000));
+                  if (current()) status = await readStatus().catch(readStatus);
+                }
+                update(id, status);
+                if (current() && status.state === "open") {
+                  setErrors(list => ({ ...list, [id]: "Extraction did not start. Retry this quotation." }));
+                }
+              } catch (error) {
+                extractionUncertain = true;
+                throw error;
+              } finally {
+                if (current()) setExtractionProgress("");
+              }
+            });
+          });
         });
+        if (current()) setUploadProgress("");
       }
-      for (const id of uploaded) {
-        if (!current()) return;
-        await attempt(id, async () => {
-          let status = await quotationIntakeAction(mrfId, { type: "start", intakeId: id });
-          setProgress("Extracting quotation originals…");
-          while (current() && active(status)) {
-            update(id, status);
-            await new Promise(resolve => setTimeout(resolve, 3000));
-            if (current()) status = await quotationIntakeAction(mrfId, { type: "status", intakeId: id });
-          }
-          update(id, status);
-        });
-      }
+      await extraction;
     } finally {
       endOperation();
       if (current()) {
         setBusy(false);
-        setProgress("");
+        setUploadProgress("");
+        setExtractionProgress("");
       }
     }
   };
@@ -226,7 +244,7 @@ export function QuotationBatchIntake({ mrfId, editable, review, savedIds, onManu
     allowManual={editable}
     notice={unavailableReason}
     error={error}
-    progress={progress}
+    progress={[uploadProgress, extractionProgress].filter(Boolean).join(" · ")}
     onAdd={() => {
       const id = crypto.randomUUID();
       setGroups(list => [...list, { id, files: [] }]);

@@ -14,12 +14,14 @@ export async function fingerprint(file: File) {
 
 export async function uploadQuotationFiles(
   files: { file: File; sha256: string }[], uploads: QuoteFile[], endpoint: string, onProgress: (message: string) => void,
+  signal?: AbortSignal,
 ) {
   for (const upload of uploads) {
+    signal?.throwIfAborted();
     const match = files.find(({ file, sha256 }) => file.name === upload.name && file.size === upload.size && file.type === upload.mime && sha256 === upload.sha256);
     if (!match) throw Error(`Reselect the matching local file to resume: ${upload.name}`);
     const url = `${endpoint}/${upload.id}`;
-    const check = async () => responseJson(await fetch(url, { method: "POST", cache: "no-store" }));
+    const check = async () => responseJson(await fetch(url, { method: "POST", cache: "no-store", signal }));
     let state = await check();
     while (!state.complete && !state.validating) {
       const offset = state.offset;
@@ -28,8 +30,9 @@ export async function uploadQuotationFiles(
       const chunkSize = state.chunkSize === QUOTATION_INTAKE_CHUNK_SIZE ? QUOTATION_INTAKE_CHUNK_SIZE : QUOTE_CHUNK_SIZE;
       try {
         state = await responseJson(await fetch(`${url}?offset=${offset}`, { method: "PUT", headers: { "Content-Type": "application/octet-stream" },
-          body: match.file.slice(offset, offset + chunkSize) }));
+          body: match.file.slice(offset, offset + chunkSize), signal }));
       } catch (error) {
+        signal?.throwIfAborted();
         const recovered = await check();
         if (recovered.offset === offset && !recovered.complete && !recovered.validating) throw error;
         state = recovered;
