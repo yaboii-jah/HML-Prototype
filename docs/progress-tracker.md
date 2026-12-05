@@ -9,7 +9,7 @@
 
 ## Current Goal
 
-- Step 02 PDF preview defers fit zoom until the active PDF page has a layout. This addresses the PDF.js scroll error when a preview is hidden and resized.
+- Step 02 uses **View documents** to open supplier originals in separate tabs and gives offered materials the full review width.
 
 - The tracker now owns the planned unit sequence. The completed Step 4 guide is retired. The [architecture](architecture.md#operational-migration-contracts) and [completion evidence](#completed) retain its durable requirements and outcomes.
 - Step 6 revisits the workspace process by process in the [Step 6 walkthrough guide](step-6-walkthrough.md). [Step 6.5](#step-65-manual-sign-off) passed manual review and GitHub Actions verification and merged into `staging` on 2026-12-04. Steps 6.6 and 6.7 are one Procurement walkthrough. Verify supplier maintenance through PO submission together on `feat/step-6-6-7-procurement`, then review the workflow with Procurement.
@@ -53,6 +53,18 @@
 - On 2026-12-04, all four [Verify jobs](https://github.com/yaboii-jah/HML-Prototype/actions/runs/47229612670) and [Database foundation](https://github.com/yaboii-jah/HML-Prototype/actions/runs/47229612329) passed at `303c49c` after the browser tests were updated for the current Add material and site receiving dialogs. [PR #69](https://github.com/yaboii-jah/HML-Prototype/pull/69) merged into `staging` at `5e9e2eb`. The Vercel preview failed and remains deferred.
 
 ## In Progress
+
+- Step 02 redesigned **Quotation documents** around per-file Open, Download, Replace and Remove actions. The standard checks and public browser suite passed. Desktop and phone Edge fixtures in light and dark covered the file list, cancel focus, failed replacement and retry, concurrent file changes, read-only access and preserved draft edits. The user approved the dialog layout on 2026-12-05.
+
+- Step 02 removed the embedded supplier preview. The production build, 507 tests, and public browser suite passed. Local Edge fixtures at 1440 and 375 px verified full-width offered materials, PDF and PNG links opening in separate tabs, and unsaved edits staying in the quotation.
+
+- On 2026-12-05, reset the four quotation drafts linked to `TGC-MRF-0014` in Staging for another Step 02 test. Supabase verified zero quotations and upload intakes, and Drive verified all four supplier originals in Trash. The MRF record fingerprint matched through the deletion.
+
+- On 2026-12-05, Step 02 moved to one Procurement sign-off per quotation. **Save draft** stores source and financial edits together. **Confirm and finalize** saves current edits, records the review and creates the archive job in one transaction. Workspace verification, the public browser suite, desktop and phone quotation fixtures, and rollback-only SQL and generated-type checks passed. A signed-in local Procurement retest saved both editors and finalized a further unsaved edit with an already verified original. Staging rollout requires matching database CI for `20261205061446_quotation_single_review.sql`.
+
+- On 2026-12-05, [database CI](https://github.com/yaboii-jah/HML-Prototype/actions/runs/47483119708) passed at `19d5106`. Staging applied only `20261204195038_quotation_intake_prefill.sql` and generated types matched. The signed-in Procurement retest on `TGC-MRF-0014` linked Pillarstone with eight saved lines and a ₱166,164.00 printed total before Drive verification. Retrying returned the same draft. The refreshed page showed 12% VAT-inclusive prefill without an extra source save, and the original subsequently verified. The local workspace is back on `feat/step-6-6-7-procurement` at the tested commit.
+
+- On 2026-12-05, opened [draft PR #70](https://github.com/yaboii-jah/HML-Prototype/pull/70) for the one-step quotation rollout. The Staging preview confirmed that only `20261204195038_quotation_intake_prefill.sql` is pending. Recovered eight offered lines each for Northbridge and Harborline through the checked quotation save path on `TGC-MRF-0014`, preserving both original files and draft statuses. The [database CI retry](https://github.com/yaboii-jah/HML-Prototype/actions/runs/47479865426/attempts/3) passed SQL, then stopped at the MRF form preview fixture's stale-request assertion. Staging migration and the new-link retest remain pending.
 
 - Step 02 removed the separate saved-draft extraction buttons. Linking an extracted offer opens its saved source and Financial Review suggestions without another source save. Isolated desktop and phone Edge checks verified prefill and button removal. Rollback-only SQL and generated types passed again. Hosted application remains gated on matching database CI evidence for `20261204195038_quotation_intake_prefill.sql`.
 

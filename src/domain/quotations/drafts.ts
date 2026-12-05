@@ -1,6 +1,6 @@
 import { UUID_PATTERN, isAuthRole, type AuthRole } from "../auth/session.ts";
 import { record } from "../projects/projects.ts";
-import type { FinancialState } from "./financial.ts";
+import { parseFinancialReview, type FinancialReview, type FinancialState } from "./financial.ts";
 import {
   FINANCIAL_COMMANDS,
   parseFinancialCommand,
@@ -162,8 +162,21 @@ export type QuotationsView = {
   quotes: QuotationDraft[];
   history: QuoteHistory[];
 };
+export type QuotationReviewCommand = {
+  type: "saveDraftReview" | "confirmAndFinalize";
+  requestId: string;
+  quoteId: string;
+  expectedVersion: string;
+  expectedFiles: string;
+  expectedFamily: string;
+  expectedMrf: string;
+  body: QuoteBody;
+  review: FinancialReview;
+};
+
 export type QuoteCommand =
   | FinancialCommand
+  | QuotationReviewCommand
   | ((
       | { type: "create"; mrfId: string; supplierId: string | null; body: QuoteBody; intakeId?: string }
       | {
@@ -401,6 +414,20 @@ export function parseQuoteCommand(value: unknown): QuoteCommand | null {
       reason: raw.reason.trim(),
     };
   if (!version(raw.expectedFiles)) return null;
+  if (raw.type === "saveDraftReview" || raw.type === "confirmAndFinalize") {
+    const body = parseQuoteBody(raw.body);
+    const review = parseFinancialReview(raw.review);
+    if (!body || !review || !version(raw.expectedFamily) || !quoteUuid(raw.expectedMrf)) return null;
+    return {
+      ...base,
+      type: raw.type,
+      expectedFiles: raw.expectedFiles,
+      expectedFamily: raw.expectedFamily,
+      expectedMrf: raw.expectedMrf,
+      body,
+      review,
+    };
+  }
   if (raw.type === "checkSource")
     return { ...base, type: raw.type, expectedFiles: raw.expectedFiles };
   return raw.type === "confirmMatch" && quoteUuid(raw.lineId)

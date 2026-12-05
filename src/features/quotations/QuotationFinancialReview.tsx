@@ -2,12 +2,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { procurementHref } from "@/src/domain/purchasing/procurement";
-import { useEffect, useState } from "react";
+import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Field, InlineError } from "@/src/components/ui/Primitives";
 import { RecordModal } from "@/src/components/ui/RecordModal";
 import {
   HEADER_FIELDS,
   LINE_FIELDS,
+  type QuoteBody,
   type QuotationDraft,
   type QuotationsView,
 } from "@/src/domain/quotations/drafts";
@@ -36,7 +37,7 @@ const roleLabels = {
   reference: "Reference-only alternative",
 };
 
-function initialFinancialReview(quote: QuotationDraft) {
+export function initialFinancialReview(quote: QuotationDraft) {
   return quote.financial?.review ?? prefillFinancialReview(quote.body);
 }
 const basisLabels = {
@@ -696,65 +697,69 @@ export function quotationReviewIssues(
 export function QuotationFinancialReview({
   quote,
   view,
-  sourceDirty,
-  onDirtyChange,
+  body,
+  review,
+  onReviewChange: setReview,
+  basis,
+  dirty,
+  stale,
+  onReviewLatest,
+  busy,
+  conflict,
+  error,
+  notice,
+  retryType,
+  submit,
+  latestSource,
 }: {
   quote: QuotationDraft;
   view: QuotationsView;
-  sourceDirty: boolean;
-  onDirtyChange?: (dirty: boolean) => void;
+  body: QuoteBody;
+  review: FinancialReview;
+  onReviewChange: Dispatch<SetStateAction<FinancialReview>>;
+  basis: QuotationDraft;
+  dirty: boolean;
+  stale: boolean;
+  onReviewLatest: (keepEdits: boolean) => void;
+  busy: boolean;
+  conflict: boolean;
+  error: string;
+  notice: string;
+  retryType?: "saveDraftReview" | "confirmAndFinalize";
+  submit: (type: "saveDraftReview" | "confirmAndFinalize") => Promise<boolean>;
+  latestSource: ReactNode;
 }) {
-  const [basis, setBasis] = useState(quote);
-  const [review, setReview] = useState<FinancialReview>(
-    () => initialFinancialReview(quote),
-  );
   const [finalizeOpen, setFinalizeOpen] = useState(false);
-  const operation = useQuoteOperation();
   const financial = quote.financial,
     family = quote.family;
   const editable =
     view.role === "Procurement" &&
     quote.state === "draft" &&
     !!view.request?.procurementReady;
-  const dirty =
-    JSON.stringify(review) !==
-    JSON.stringify(initialFinancialReview(basis));
-  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
-  // An action can return a saved snapshot before the workspace refresh catches up.
-  const awaitingRefresh = BigInt(quote.version) < BigInt(basis.version);
-  const stale =
-    awaitingRefresh || basis.contentVersion !== quote.contentVersion ||
-    basis.state !== quote.state ||
-    basis.fileVersion !== quote.fileVersion ||
-    basis.financial?.version !== financial?.version;
-  if (stale && !awaitingRefresh && !dirty && !operation.conflict) {
-    setBasis(quote);
-    setReview(initialFinancialReview(quote));
-  }
-  const calculation = calculateQuotation(
-    quote.body,
-    reconcileFinancialRows(review, quote.body),
-  );
-  const readiness = quotationReviewIssues(quote, review, calculation.issues);
-  if (dirty) readiness.push("Save your financial review changes.");
-  if (sourceDirty)
-    readiness.push(
-      "Save or discard your source changes above before confirming or finalizing.",
-    );
-  if (awaitingRefresh) readiness.push("Refreshing the saved financial review.");
-  else if (stale)
-    readiness.push(
-      "Review the newer saved source or financial settings before continuing.",
-    );
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  const calculation = calculateQuotation(body, review);
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+  const readiness = [...quotationHeaderIssues(body, today), ...calculation.issues];
+  const materials = new Set(review.rows.filter((row) => row.role === "material").map((row) => row.id));
+  const linked = body.lines.flatMap((line, index) => {
+    if (!line.requestItemId || !materials.has(line.id)) return [];
+    const item = view.request?.items.find((item) => item.id === line.requestItemId);
+    if (!item || !line.description.trim() || !line.unit.trim() || !line.conversionFactor) {
+      readiness.push(`Complete the MRF link, unit and conversion factor on offered line ${index + 1}.`);
+    } else if (line.unit !== item.unit && !line.varianceReason.trim()) {
+      readiness.push(`Explain the unit difference on offered line ${index + 1}.`);
+    }
+    return [line];
+  });
+  if (!linked.length) readiness.push("Link at least one offered material to an MRF item.");
+  if (!quote.files.length || quote.groups.length) readiness.push("Finish uploading and verifying the supplier originals.");
+  if (family?.supplierActive === false) readiness.push("The supplier is inactive.");
+  const files = new Set(quote.files.map((file) => file.id));
+  const missingOriginal = body.lines.some((line) => line.sourceFileId && !files.has(line.sourceFileId));
+  if (missingOriginal) readiness.push("Choose a current verified original for each line linked to a file.");
+  const blocked = !editable || !family?.currentMrfArchiveId || busy || !!retryType || stale || conflict || missingOriginal;
+  const fieldsDisabled = !editable || busy || !!retryType;
   if (!financial || !family) return null;
   const updateRow = (id: string, patch: Partial<FinancialRow>) =>
     setReview((current) => ({
@@ -770,11 +775,6 @@ export function QuotationFinancialReview({
         row.id === id ? { ...row, ...patch } : row,
       ),
     }));
-  const adopt = (saved: QuotationDraft) => {
-    setBasis(saved);
-    setReview(initialFinancialReview(saved));
-    operation.reviewed();
-  };
   return (
     <>
       <section
@@ -782,76 +782,55 @@ export function QuotationFinancialReview({
         aria-labelledby="financial-review-heading"
       >
         <h2 id="financial-review-heading">Financial review</h2>
-        <p>
-          PHP only. Review source classifications and calculations before
-          finalizing. Saving financial settings preserves captured source text
-          and supplier originals.
-        </p>
-        <p>Offer validity: {quote.body.validUntil || "Not recorded"}.</p>
+        <p>Review the amounts and VAT treatment against the supplier original. The quotation uses PHP.</p>
+        <p>Offer validity {body.validUntil || "unrecorded"}.</p>
         <div className="live-quote-financial-layout">
         <div className="live-quote-financial-fields">
         {quote.state === "draft" && view.role === "Procurement" ? (
           <>
-            {((stale && !awaitingRefresh) || operation.conflict) && (
+            {(stale || conflict) && !retryType && (
               <section
                 className="quotation-conflict"
-                aria-label="Financial review conflict"
+                aria-label="Quotation draft conflict"
               >
                 <h3>Review newer saved information</h3>
                 <p>
-                  Your classifications are preserved. Another source, file or
-                  financial change requires a fresh review before saving.
+                  Your edits are preserved. Review the latest saved quotation
+                  before continuing.
                 </p>
                 <details>
                   <summary>Compare saved changes</summary>
                   <SourceDifferences before={basis} after={quote} />
+                  {latestSource}
                   <h4>Latest saved financial settings</h4>
                   <SavedClassifications
                     review={financial.review}
                     quote={quote}
                   />
                   <h4>Your current classifications</h4>
-                  <SavedClassifications review={review} quote={quote} />
+                  <SavedClassifications review={review} quote={{ ...quote, body }} />
                 </details>
                 <button
                   type="button"
                   className="button secondary"
-                  disabled={operation.busy}
-                  onClick={() => {
-                    setBasis(quote);
-                    setReview(reconcileFinancialRows(review, quote.body));
-                    operation.reviewed();
-                  }}
+                  disabled={busy || !stale}
+                  onClick={() => onReviewLatest(true)}
                 >
-                  Keep my classifications with reviewed source
+                  Keep my draft edits
                 </button>
                 <button
                   type="button"
                   className="button secondary"
-                  disabled={operation.busy}
-                  onClick={() => adopt(quote)}
+                  disabled={busy || !stale}
+                  onClick={() => onReviewLatest(false)}
                 >
-                  Use saved financial settings
+                  Use latest saved draft
                 </button>
               </section>
             )}
-            <form
-              className="form-stack"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                const result = await operation.run({
-                  type: "saveFinancial",
-                  quoteId: quote.id,
-                  expectedVersion: quote.version,
-                  expectedFiles: basis.fileVersion,
-                  review,
-                });
-                if (result?.ok && result.quote) adopt(result.quote);
-              }}
-            >
-              <fieldset className="live-quote-vat" disabled={!editable || operation.busy}>
+            <div className="form-stack">
+              <fieldset className="live-quote-vat" disabled={fieldsDisabled}>
                 <legend>VAT treatment</legend>
-                {!financial.review && <p className="helper-note">Verify any prefilled values against the supplier original before saving the financial review.</p>}
                 <div className="quotation-financial-fields">
                   <Field label="Currency">
                     <input value="PHP" readOnly />
@@ -940,14 +919,14 @@ export function QuotationFinancialReview({
                 </div>
               </fieldset>
               <details className="live-quote-financial-panel" open>
-              <summary>Classify offered source rows</summary>
-              {!quote.body.lines.length && (
+              <summary>Review line classifications</summary>
+              {!body.lines.length && (
                 <p>
                   Add offered source rows above before reviewing their financial
                   treatment.
                 </p>
               )}
-              {quote.body.lines.map((source, index) => {
+              {body.lines.map((source, index) => {
                 const row = review.rows.find((value) => value.id === source.id);
                 if (!row)
                   return (
@@ -980,7 +959,7 @@ export function QuotationFinancialReview({
                       <Field label={`Line ${index + 1} classification`}>
                         <select
                           value={row.role}
-                          disabled={!editable || operation.busy}
+                          disabled={fieldsDisabled}
                           onChange={(event) =>
                             updateRow(row.id, {
                               role: event.target.value as FinancialRow["role"],
@@ -998,7 +977,7 @@ export function QuotationFinancialReview({
                         <Field label={`Line ${index + 1} discount basis`}>
                           <select
                             value={row.discountType}
-                            disabled={!editable || operation.busy}
+                            disabled={fieldsDisabled}
                             onChange={(event) =>
                               updateRow(row.id, {
                                 discountType: event.target
@@ -1018,7 +997,7 @@ export function QuotationFinancialReview({
                         <Field label={`Line ${index + 1} tax treatment`}>
                           <TaxSelect
                             value={row.taxable}
-                            disabled={!editable || operation.busy}
+                            disabled={fieldsDisabled}
                             change={(taxable) => updateRow(row.id, { taxable })}
                           />
                         </Field>
@@ -1027,7 +1006,7 @@ export function QuotationFinancialReview({
                         <Field label={`Line ${index + 1} printed amount basis`}>
                           <select
                             value={row.printedBasis}
-                            disabled={!editable || operation.busy}
+                            disabled={fieldsDisabled}
                             onChange={(event) =>
                               updateRow(row.id, {
                                 printedBasis: event.target
@@ -1049,7 +1028,7 @@ export function QuotationFinancialReview({
                           <Field label={`Line ${index + 1} summary basis`}>
                             <BasisSelect
                               value={row.summaryBasis}
-                              disabled={!editable || operation.busy}
+                              disabled={fieldsDisabled}
                               change={(summaryBasis) =>
                                 updateRow(row.id, { summaryBasis })
                               }
@@ -1058,7 +1037,7 @@ export function QuotationFinancialReview({
                           <Field label="Source summary amount field">
                             <select
                               value={row.amountField}
-                              disabled={!editable || operation.busy}
+                              disabled={fieldsDisabled}
                               onChange={(event) =>
                                 updateRow(row.id, {
                                   amountField: event.target
@@ -1081,7 +1060,7 @@ export function QuotationFinancialReview({
                           <input
                             type="checkbox"
                             checked={row.free}
-                            disabled={!editable || operation.busy}
+                            disabled={fieldsDisabled}
                             onChange={(event) =>
                               updateRow(row.id, { free: event.target.checked })
                             }
@@ -1099,7 +1078,7 @@ export function QuotationFinancialReview({
                         <textarea
                           value={row.reason}
                           maxLength={2000}
-                          disabled={!editable || operation.busy}
+                          disabled={fieldsDisabled}
                           onChange={(event) =>
                             updateRow(row.id, { reason: event.target.value })
                           }
@@ -1112,8 +1091,8 @@ export function QuotationFinancialReview({
               </details>
               <section className="live-quote-financial-panel">
               <h3>Quote-level adjustments</h3>
-              {!quote.body.adjustments.length && <p className="muted">No quotation discounts or extra charges.</p>}
-              {quote.body.adjustments.map((source, index) => {
+              {!body.adjustments.length && <p className="muted">No quotation discounts or extra charges.</p>}
+              {body.adjustments.map((source, index) => {
                 const row = review.adjustments.find(
                   (value) => value.id === source.id,
                 );
@@ -1145,7 +1124,7 @@ export function QuotationFinancialReview({
                       <Field label={`Adjustment ${index + 1} classification`}>
                         <select
                           value={row.kind}
-                          disabled={!editable || operation.busy}
+                          disabled={fieldsDisabled}
                           onChange={(event) =>
                             updateAdjustment(row.id, {
                               kind: event.target
@@ -1167,7 +1146,7 @@ export function QuotationFinancialReview({
                           <Field label={`Adjustment ${index + 1} calculation`}>
                             <select
                               value={row.calculation}
-                              disabled={!editable || operation.busy}
+                              disabled={fieldsDisabled}
                               onChange={(event) =>
                                 updateAdjustment(row.id, {
                                   calculation: event.target
@@ -1187,7 +1166,7 @@ export function QuotationFinancialReview({
                           >
                             <TaxSelect
                               value={row.taxable}
-                              disabled={!editable || operation.busy}
+                              disabled={fieldsDisabled}
                               change={(taxable) =>
                                 updateAdjustment(row.id, { taxable })
                               }
@@ -1199,7 +1178,7 @@ export function QuotationFinancialReview({
                         <Field label={`Adjustment ${index + 1} summary basis`}>
                           <BasisSelect
                             value={row.summaryBasis}
-                            disabled={!editable || operation.busy}
+                            disabled={fieldsDisabled}
                             change={(summaryBasis) =>
                               updateAdjustment(row.id, { summaryBasis })
                             }
@@ -1216,7 +1195,7 @@ export function QuotationFinancialReview({
                         <textarea
                           value={row.reason}
                           maxLength={2000}
-                          disabled={!editable || operation.busy}
+                          disabled={fieldsDisabled}
                           onChange={(event) =>
                             updateAdjustment(row.id, {
                               reason: event.target.value,
@@ -1229,13 +1208,7 @@ export function QuotationFinancialReview({
                 );
               })}
               </section>
-              <button
-                className="button secondary"
-                disabled={!editable || operation.busy || stale}
-              >
-                {operation.busy ? "Saving…" : "Save financial review"}
-              </button>
-            </form>
+            </div>
             {!!readiness.length && (
               <div className="quotation-readiness" role="status">
                 <h3>Before finalizing</h3>
@@ -1248,37 +1221,20 @@ export function QuotationFinancialReview({
             )}
             <div className="form-actions">
               <button
+                type="button"
                 className="button secondary"
-                disabled={
-                  !editable ||
-                  operation.busy ||
-                  dirty ||
-                  sourceDirty ||
-                  stale ||
-                  !financial.review ||
-                  !quote.checked ||
-                  quote.groups.length > 0 ||
-                  calculation.issues.length > 0
-                }
-                onClick={async () => {
-                  const result = await operation.run({
-                    type: "checkFinancial",
-                    quoteId: quote.id,
-                    expectedVersion: quote.version,
-                    expectedFiles: basis.fileVersion,
-                    expectedFinancial: financial.version,
-                  });
-                  if (result?.ok && result.quote) adopt(result.quote);
-                }}
+                disabled={blocked}
+                onClick={() => void submit("saveDraftReview")}
               >
-                Confirm saved financial review and PHP
+                Save draft
               </button>
               <button
+                type="button"
                 className="button primary"
-                disabled={!editable || operation.busy || readiness.length > 0}
+                disabled={blocked || readiness.length > 0}
                 onClick={() => setFinalizeOpen(true)}
               >
-                Finalize quotation revision
+                Confirm and finalize
               </button>
             </div>
           </>
@@ -1294,7 +1250,7 @@ export function QuotationFinancialReview({
             </section>
             <section className="live-quote-financial-panel">
               <h3>Quote-level adjustments</h3>
-              {quote.body.adjustments.length > 0 ? <ul>{quote.body.adjustments.map(row => {
+              {body.adjustments.length > 0 ? <ul>{body.adjustments.map(row => {
                 const classified = financial.review?.adjustments.find(adjustment => adjustment.id === row.id);
                 return <li key={row.id}><strong>{row.label || "Source adjustment"}</strong> · {row.value || "Value unrecorded"}{classified?.kind ? " · " + classified.kind : ""}{classified?.reason ? " · " + classified.reason : ""}</li>;
               })}</ul> : <p className="muted">No quotation discounts or extra charges.</p>}
@@ -1308,18 +1264,18 @@ export function QuotationFinancialReview({
         </div>
         <aside className="live-quote-computations" aria-label="Quotation computations">
           <h3>Quotation computations</h3>
-          {(quote.body.printedSubtotal || quote.body.printedTax || quote.body.printedTotal) && (
+          {(body.printedSubtotal || body.printedTax || body.printedTotal) && (
             <dl className="quotation-calculation-totals">
               {(["printedSubtotal", "printedTax", "printedTotal"] as const).map((field) =>
-                quote.body[field] && <div key={field}>
+                body[field] && <div key={field}>
                   <dt>{HEADER_FIELDS[field]}</dt>
-                  <dd>{php(quote.body[field])}</dd>
+                  <dd>{php(body[field])}</dd>
                 </div>,
               )}
             </dl>
           )}
           {quote.state === "draft" && view.role === "Procurement" ? <>
-            <p className="muted">{dirty || !financial.review ? "Unsaved calculation preview" : financial.checked ? "Financial review confirmed" : "Saved financial settings"}</p>
+            <p className="muted">{dirty || !financial.review ? "Unsaved calculation preview" : "Saved draft calculation"}</p>
             <CalculationSummary calculation={calculation} review={review} />
           </> : financial.calculation && financial.review ? <>
             <p className="muted">{financial.checked ? "Financial review confirmed" : "Saved calculation"}</p>
@@ -1327,50 +1283,44 @@ export function QuotationFinancialReview({
           </> : <p>No financial calculation has been saved.</p>}
         </aside>
         </div>
-        <InlineError message={operation.error} />
-        {operation.notice && <p role="status">{operation.notice}</p>}
+        {!finalizeOpen && <InlineError message={error} />}
+        {notice && <p role="status">{notice}</p>}
+        {!!retryType && !finalizeOpen && (
+          <button type="button" className="button secondary" disabled={busy}
+            onClick={() => void submit(retryType)}>Retry last action</button>
+        )}
       </section>
-      {finalizeOpen && quote.state === "draft" && (
+      {finalizeOpen && (quote.state === "draft" || !!retryType) && (
         <RecordModal
           open
-          title="Finalize quotation revision"
+          title="Confirm quotation review"
           onClose={() => {
-            if (!operation.busy) setFinalizeOpen(false);
+            if (!busy) setFinalizeOpen(false);
           }}
         >
           <div className="form-stack">
             <p>
-              This freezes the saved source, financial calculation, material
-              matches and supplier originals. Corrections require a new
-              revision. Purchasing remains blocked until the internal review PDF
-              archive completes and current eligibility checks pass.
+              Confirm that the quotation details, material links and amounts agree
+              with the supplier originals. This saves your edits and creates a
+              final revision. Purchasing can use it once its archive is ready.
             </p>
-            <p>
-              Supplier reference: <strong>{quote.body.ref}</strong>. Gross:{" "}
-              <strong>{php(calculation.gross)}</strong>. Net after EWT:{" "}
-              <strong>{php(calculation.net)}</strong>.
-            </p>
-            <p>
-              {quote.files.length} supplier originals will be retained with this
-              revision.
-            </p>
-            <InlineError message={operation.error} />
+            <dl className="quotation-calculation-totals">
+              <div><dt>Supplier</dt><dd>{body.supplierName || view.suppliers.find((supplier) => supplier.id === quote.supplierId)?.name || body.ref}</dd></div>
+              <div><dt>Quotation reference</dt><dd>{body.ref}</dd></div>
+              <div><dt>Offered lines linked to the MRF</dt><dd>{linked.length}</dd></div>
+              <div><dt>Supplier originals</dt><dd>{basis.files.length}</dd></div>
+              <div><dt>Quotation total (PHP)</dt><dd>{php(calculation.gross)}</dd></div>
+            </dl>
+            <InlineError message={error || (stale && !retryType ? "The saved quotation changed. Close this review and compare the latest draft." : "")} />
             <button
+              type="button"
               className="button primary"
-              disabled={!editable || operation.busy || readiness.length > 0}
+              disabled={busy || (!retryType && (blocked || readiness.length > 0))}
               onClick={async () => {
-                const result = await operation.run({
-                  type: "finalize",
-                  quoteId: quote.id,
-                  expectedVersion: quote.version,
-                  expectedFiles: basis.fileVersion,
-                  expectedFinancial: financial.version,
-                  expectedFamily: family.version,
-                });
-                if (result?.ok) setFinalizeOpen(false);
+                if (await submit("confirmAndFinalize")) setFinalizeOpen(false);
               }}
             >
-              {operation.busy ? "Finalizing…" : "Finalize and archive revision"}
+              {busy ? "Finalizing…" : retryType ? "Retry confirmation" : "Confirm and archive"}
             </button>
           </div>
         </RecordModal>

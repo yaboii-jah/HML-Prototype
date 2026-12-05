@@ -14,9 +14,12 @@ import {
   type FinancialCommand,
 } from "@/src/domain/quotations/revisions";
 import { runFinancialCommand } from "./financial-commands";
+import { calculateQuotation } from "@/src/domain/quotations/financial";
 
 const commandMessages: Record<string, string> = {
   finalize: "Revision finalized. Its archive must complete before use.",
+  confirmAndFinalize: "Quotation finalized. Its archive must complete before use.",
+  saveDraftReview: "Quotation draft saved.",
   startRevision:
     "Revision draft created. Review all copied information and originals again.",
   withdraw: "Revision withdrawn permanently.",
@@ -67,9 +70,15 @@ export async function runQuotationCommand(
         message:
           "Check the entered source fields, exact decimals and selected action.",
       };
-    const financial = FINANCIAL_COMMANDS.includes(command.type);
+    const combined = command.type === "saveDraftReview" || command.type === "confirmAndFinalize";
     const result = record(
-      financial
+      combined
+        ? await serviceRpc("quotation_financial_command", {
+            actor,
+            command,
+            calculation: calculateQuotation(command.body, command.review),
+          })
+        : FINANCIAL_COMMANDS.includes(command.type)
         ? await runFinancialCommand(actor, command as FinancialCommand)
         : await serviceRpc("quotation_command", { actor, command }),
     );
@@ -121,7 +130,7 @@ export async function runQuotationCommand(
         P4504:
           command?.type === "retryArchive"
             ? "The archive is already processing or complete. Refresh its status before retrying."
-            : "Resolve the displayed readiness issues and confirm the current source, material matches and financial review before this action.",
+            : "Resolve the issues shown under Before finalizing and review the current originals and MRF.",
         P4201:
           "Set up or repair the project document folder before archiving this revision.",
       };

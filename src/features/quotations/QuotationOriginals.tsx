@@ -10,38 +10,71 @@ import {
   QUOTE_MIMES,
   type QuotationDraft,
   type QuoteFile,
+  type QuoteLine,
 } from "@/src/domain/quotations/drafts";
 import { fingerprint, responseJson, uploadQuotationFiles } from "./original-upload";
+
+type FileEdit = { kind: "add" } | { kind: "replace" | "remove"; fileId: string };
+
 export function QuotationOriginals({
   quote,
+  lines,
   editable,
   canRetry,
-  children,
 }: {
   quote: QuotationDraft;
+  lines: QuoteLine[];
   editable: boolean;
   canRetry: boolean;
-  children?: React.ReactNode;
 }) {
   const { refresh } = useFoundationRealtime();
   const [selected, setSelected] = useState<File[]>([]);
-  const [keep, setKeep] = useState<string[]>(quote.files.map((f) => f.id));
+  const [edit, setEdit] = useState<FileEdit | null>(null);
+  const [submitted, setSubmitted] = useState<{ version: string; files: string[] } | null>(null);
   const [reviewedFiles, setReviewedFiles] = useState(quote.fileVersion);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
   const retry = useRef<{ key: string; id: string } | null>(null);
+  const editTrigger = useRef<HTMLElement | null>(null);
   const running = useRef(false),
-    input = useRef<HTMLInputElement>(null);
+    editPanel = useRef<HTMLElement>(null);
   const pending = quote.groups.find(
     (g) => g.state === "uploading" || g.state === "conflict",
   );
-  const stale = reviewedFiles !== quote.fileVersion;
+  const changed = reviewedFiles !== quote.fileVersion;
+  const ownChange = !!submitted && quote.fileVersion === submitted.version &&
+    quote.files.length === submitted.files.length &&
+    quote.files.every((file) => submitted.files.includes(file.id));
+  if (changed && ownChange) {
+    setReviewedFiles(quote.fileVersion);
+    setSubmitted(null);
+  }
+  const stale = changed && !ownChange;
+  const target = edit && "fileId" in edit ? quote.files.find((file) => file.id === edit.fileId) : undefined;
+  const currentIds = new Set([...quote.files.map((file) => file.id), ...quote.groups.flatMap((group) => group.files)]);
+  const missing = lines.flatMap((line, index) => line.sourceFileId && !currentIds.has(line.sourceFileId) ? [index + 1] : []);
+  const affected = target ? lines.flatMap((line, index) => line.sourceFileId === target.id ? [index + 1] : []) : [];
+  useEffect(() => {
+    if (edit) editPanel.current?.querySelector<HTMLElement>("input, button")?.focus();
+  }, [edit]);
   useEffect(() => {
     if (!quote.groups.length && !quote.jobs.length) return;
     const timer = setInterval(refresh, 2500);
     return () => clearInterval(timer);
   }, [quote.groups.length, quote.jobs.length, refresh]);
+  const startEdit = (next: FileEdit, trigger: HTMLElement) => {
+    editTrigger.current = trigger;
+    setSelected([]);
+    setEdit(next);
+    setError("");
+  };
+  const cancelEdit = () => {
+    setEdit(null);
+    setSelected([]);
+    setError("");
+    editTrigger.current?.focus();
+  };
   const readSaved = async () => {
     const response = await responseJson(
       await fetch(`/api/foundation/view?view=quotations&mrfId=${quote.mrfId}`, {
@@ -71,12 +104,10 @@ export function QuotationOriginals({
     retry.current = null;
     return result;
   };
-  const transfer = async (files: File[], saved: QuotationDraft) => {
+  const transfer = async (files: File[], group: NonNullable<typeof pending>) => {
     const hashes = await Promise.all(
       files.map(async (file) => ({ file, sha256: await fingerprint(file) })),
     );
-    const group = saved.groups.find((g) => g.state === "uploading");
-    if (!group) return;
     await uploadQuotationFiles(hashes, group.uploads.filter(file => file.state === "uploading"), "/api/quotation-files/uploads", setProgress);
     setProgress(
       "Uploads transferred. Verifying the complete group before saving it.",
@@ -108,9 +139,17 @@ export function QuotationOriginals({
           "Review the latest saved originals before changing the group.",
         );
       if (pending) {
-        await transfer(selected, await readSaved());
+        const group = (await readSaved()).groups.find((group) => group.id === pending.id && group.state === "uploading");
+        if (!group) throw Error("The upload group changed. Review the current originals.");
+        await transfer(selected, group);
+        setEdit(null);
+        setSelected([]);
         return;
       }
+      if (!edit || (edit.kind !== "add" && !target)) return;
+      if (edit.kind === "replace" && selected.length !== 1) return;
+      if (edit.kind === "add" && !selected.length) return;
+      const keep = quote.files.filter((file) => file.id !== target?.id).map((file) => file.id);
       const descriptors: Omit<QuoteFile, "id">[] = [];
       for (const file of selected) {
         if (
@@ -135,147 +174,141 @@ export function QuotationOriginals({
           QUOTE_GROUP_LIMIT
       )
         throw Error("Use up to 12 originals and 45 MiB total.");
-      await action({
+      const result = await action({
         type: "beginGroup",
         expectedFiles: reviewedFiles,
         keep,
         uploads: descriptors,
       });
       const saved = await readSaved();
-      await transfer(selected, saved);
+      const group = saved.groups.find((group) => group.id === result.groupId);
+      const nextVersion = (BigInt(reviewedFiles) + BigInt(1)).toString();
+      if (group?.state === "uploading") {
+        setSubmitted({ version: nextVersion, files: group.files });
+        await transfer(selected, group);
+      } else {
+        const added = saved.files.filter((file) => !keep.includes(file.id));
+        const applied = !group && saved.fileVersion === nextVersion &&
+          saved.files.length === keep.length + descriptors.length &&
+          keep.every((id) => saved.files.some((file) => file.id === id)) &&
+          descriptors.every((descriptor) => added.some((file) =>
+            file.name === descriptor.name && file.sha256 === descriptor.sha256));
+        if (!applied) throw Error("The originals changed. Review the current list before continuing.");
+        setSubmitted({ version: nextVersion, files: saved.files.map((file) => file.id) });
+      }
+      setEdit(null);
       setSelected([]);
-      if (input.current) input.current.value = "";
     });
   return (
-    <section className="panel quotation-originals">
-      <h2>Supplier originals</h2>
-      <p>
-        Up to 12 PDF/JPEG/PNG/WebP files, 20 MiB each and 45 MiB total. Images
-        must be decodable single images within 40 megapixels. File actions save
-        separately from quotation text.
-      </p>
-      <ul>
-        {quote.files.map((file) => (
-          <li key={file.id}>
-            {editable && !pending && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={keep.includes(file.id)}
-                  disabled={busy || stale}
-                  onChange={(e) =>
-                    setKeep(
-                      e.target.checked
-                        ? [...keep, file.id]
-                        : keep.filter((id) => id !== file.id),
-                    )
-                  }
-                />{" "}
-                Keep{" "}
-              </label>
-            )}
-            <a
-              href={`/api/quotation-files/${file.id}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {file.name}
-            </a>{" "}
-            · {(file.size / 1024 / 1024).toFixed(2)} MiB ·{" "}
-            <a href={`/api/quotation-files/${file.id}?download=1`}>Download</a>
-          </li>
-        ))}
-      </ul>
-      {!quote.files.length && <p>No saved originals.</p>}
-      {!pending && !busy && children}
+    <section className="quotation-originals" aria-label="Supplier originals">
+      <div className="quote-originals-heading">
+        <h3>Supplier originals</h3>
+        {editable && !pending && (
+          <button type="button" className="button secondary" disabled={busy || stale}
+            onClick={(event) => startEdit({ kind: "add" }, event.currentTarget)}>Add files</button>
+        )}
+      </div>
+      {quote.files.length ? (
+        <ul className="quote-original-list">
+          {quote.files.map((file) => (
+            <li className="quote-original-row" key={file.id}>
+              <div className="quote-original-name">
+                <strong>{file.name}</strong>
+                <small className="muted">{(file.size / 1024 / 1024).toFixed(2)} MiB</small>
+              </div>
+              <div className="quote-original-actions">
+                <a className="button primary" href={`/api/quotation-files/${file.id}`} target="_blank" rel="noreferrer"
+                  aria-label={`Open ${file.name} in a new tab`}>Open</a>
+                <a className="button secondary" href={`/api/quotation-files/${file.id}?download=1`}
+                  aria-label={`Download ${file.name}`}>Download</a>
+                {editable && !pending && (
+                  <>
+                    <button type="button" className="button secondary" disabled={busy || stale}
+                      aria-label={`Replace ${file.name}`}
+                      onClick={(event) => startEdit({ kind: "replace", fileId: file.id }, event.currentTarget)}>Replace</button>
+                    <button type="button" className="text-link" disabled={busy || stale}
+                      aria-label={`Remove ${file.name}`}
+                      onClick={(event) => startEdit({ kind: "remove", fileId: file.id }, event.currentTarget)}>Remove</button>
+                  </>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="quote-original-empty muted">No supplier originals attached.</p>}
+      {!!missing.length && editable && (
+        <p className="quote-original-notice" role="status">
+          Open Line details to update the source file for offered {missing.length === 1 ? "line" : "lines"} {missing.join(", ")}.
+        </p>
+      )}
       {pending && (
-        <div role="status">
-          <strong>Group {pending.state}</strong>
+        <div className="quote-original-notice" role="status">
+          <strong>{pending.state === "conflict" ? "Originals changed during upload" : "Originals update in progress"}</strong>
           <ul>
             {pending.uploads.map((file) => (
               <li key={file.id}>
-                {file.name} · {file.state} · {file.offset.toLocaleString()} /{" "}
-                {file.size.toLocaleString()} bytes
+                {file.name} · {file.state} · {file.offset.toLocaleString()} / {file.size.toLocaleString()} bytes
               </li>
             ))}
           </ul>
-          <p>
-            The previous saved group is retained until all selected changes
-            verify.
-          </p>
+          <p>The saved originals stay available until the new files verify.</p>
         </div>
       )}
-      {editable && (
-        <>
-          {stale && (
-            <div role="status">
-              <p>
-                The saved original group changed. Review its files before
-                continuing; your selected local files are retained.
-              </p>
-              <button
-                type="button"
-                className="button secondary"
-                disabled={busy}
-                onClick={() => {
-                  setReviewedFiles(quote.fileVersion);
-                  setKeep(quote.files.map((f) => f.id));
-                }}
-              >
-                I reviewed the latest original group
-              </button>
-            </div>
+      {editable && stale && (
+        <div className="quote-original-notice" role="status">
+          <p>The saved originals changed. Review the current list before continuing.</p>
+          <button type="button" className="button secondary" disabled={busy} onClick={() => {
+            setReviewedFiles(quote.fileVersion);
+            setSubmitted(null);
+            if (edit && edit.kind !== "add" && !target) cancelEdit();
+          }}>I reviewed the latest original group</button>
+        </div>
+      )}
+      {editable && (pending || edit) && (
+        <section className="quote-original-edit" ref={editPanel} aria-label="Update supplier originals">
+          <h4>{pending ? "Resume or cancel upload" : edit?.kind === "add" ? "Add originals" : edit?.kind === "replace" ? "Replace original" : "Remove original"}</h4>
+          {!pending && target && <p><strong>Current file</strong> {target.name}</p>}
+          {!pending && edit?.kind === "replace" && selected[0] && <p><strong>Replacement</strong> {selected[0].name}</p>}
+          {!pending && !!affected.length && (
+            <p className="muted">Update the source file in Line details for offered {affected.length === 1 ? "line" : "lines"} {affected.join(", ")} after saving this change.</p>
           )}
-          <Field
-            label={
-              pending
-                ? "Reselect matching files to resume"
-                : "Select originals to add or replace"
-            }
-          >
-            <input
-              ref={input}
-              type="file"
-              multiple
-              accept="application/pdf,image/jpeg,image/png,image/webp"
-              disabled={busy}
-              onChange={(e) => {
-                setSelected(Array.from(e.target.files ?? []));
-                setError("");
-              }}
-            />
-          </Field>
+          {(pending || edit?.kind !== "remove") && pending?.state !== "conflict" && (
+            <Field label={pending ? "Reselect matching files to resume" : edit?.kind === "replace" ? "Choose replacement file" : "Choose files"}>
+              <input
+                key={pending?.id ?? (edit && "fileId" in edit ? edit.fileId : "add")}
+                type="file"
+                multiple={!!pending || edit?.kind === "add"}
+                accept="application/pdf,image/jpeg,image/png,image/webp"
+                disabled={busy || stale}
+                onChange={(event) => {
+                  setSelected(Array.from(event.target.files ?? []));
+                  setError("");
+                }}
+              />
+            </Field>
+          )}
+          {!pending && edit?.kind !== "remove" && (
+            <p className="muted">PDF, JPEG, PNG or WebP. Up to 12 originals, 20 MiB each and 45 MiB total. Images must be single images within 40 megapixels.</p>
+          )}
           <div className="form-actions">
-            <button
-              type="button"
-              className="button primary"
-              disabled={busy || stale || pending?.state === "conflict"}
-              onClick={upload}
-            >
-              {busy
-                ? "Processing…"
-                : pending
-                  ? "Resume uploads"
-                  : "Save original group"}
-            </button>
-            {pending && (
-              <button
-                type="button"
-                className="button secondary"
-                disabled={busy}
-                onClick={() =>
-                  void perform(async () => {
-                    await action({ type: "cancelGroup", groupId: pending.id });
-                    setSelected([]);
-                    setProgress("");
-                  })
-                }
-              >
-                Cancel unfinished group
+            <button type="button" className="button secondary" disabled={busy} onClick={pending
+              ? () => void perform(async () => {
+                  await action({ type: "cancelGroup", groupId: pending.id });
+                  setSubmitted(null);
+                  setProgress("");
+                  cancelEdit();
+                })
+              : cancelEdit}>{pending ? "Cancel unfinished group" : "Cancel"}</button>
+            {pending?.state !== "conflict" && (
+              <button type="button" className="button primary"
+                disabled={busy || stale || (!pending && edit?.kind !== "add" && !target) ||
+                  (!selected.length && (pending ? pending.uploads.some((file) => file.state === "uploading") : edit?.kind !== "remove"))}
+                onClick={() => void upload()}>
+                {busy ? "Processing…" : pending ? "Resume uploads" : edit?.kind === "replace" ? "Save replacement" : edit?.kind === "remove" ? "Save removal" : "Save files"}
               </button>
             )}
           </div>
-        </>
+        </section>
       )}
       {quote.jobs.map((job) => (
         <div key={job.id} role="status">

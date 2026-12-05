@@ -122,29 +122,16 @@ async function checkFinalization({
     sql(`select private.quotation_view('${quote}');`).then((result) =>
       JSON.parse(result.output.trim()),
     );
-  const saveFinancial = async (page) => {
-    await click(page, "Save financial review");
+  const saveDraft = async (page) => {
+    await click(page, "Save draft");
     await page.wait(
-      "return document.querySelector('.quotation-financial-review')?.textContent.includes('Financial review saved.')",
-    );
-  };
-  const confirmSource = async (page) => {
-    await click(page, "Line details");
-    await click(page, "Confirm material match");
-    await page.wait(
-      "return document.querySelector('.quotation-source-table')?.textContent.includes('Item confirmed')",
-    );
-    await click(page, "Close line details");
-    await click(page, "Entered data checked against originals");
-    await page.wait(
-      "return document.querySelector('.quotation-review-status')?.textContent.includes('Entered data checked against the saved originals.')",
+      "return document.querySelector('.quotation-financial-review')?.textContent.includes('Quotation draft saved.')",
     );
   };
   const finalize = async (page) => {
-    await click(page, "Confirm saved financial review and PHP");
-    await page.wait("return document.querySelector('.live-quote-computations')?.textContent.includes('Financial review confirmed')");
-    await click(page, "Finalize quotation revision");
-    await click(page, "Finalize and archive revision");
+    await click(page, "Confirm and finalize");
+    await page.wait("return document.querySelector('dialog[open]')?.textContent.includes('Quotation total (PHP)')");
+    await click(page, "Confirm and archive");
     await page.wait(
       "return document.querySelector('.quotation-revision')?.textContent.includes('Finalized revision')",
       60000,
@@ -263,21 +250,21 @@ async function checkFinalization({
   const path = `/requests/${mrf}/procurement?step=review&quote=${quote}`;
   await browser.navigate(path);
   await browser.wait(
-    "return !!document.querySelector('.quotation-originals input[type=file]')",
+    "return !!document.querySelector('.quotation-originals')",
   );
   await readyQuotationEditor(browser);
   await click(browser, "View documents");
+  await click(browser, "Add files");
   await browser.run(
     `const data=new DataTransfer();data.items.add(new File([Uint8Array.from(atob('${bytes.toString("base64")}'),c=>c.charCodeAt(0))],'financial-original.pdf',{type:'application/pdf'}));const input=document.querySelector('.quotation-originals input[type=file]');input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));`,
   );
-  await click(browser, "Save original group");
+  await click(browser, "Save files");
   await browser.wait(
-    "return document.querySelector('.quotation-originals')?.textContent.includes('financial-original.pdf')&&!document.body.innerText.includes('Group uploading')",
+    "return [...document.querySelectorAll('.quote-original-name strong')].some(file=>file.textContent.trim()==='financial-original.pdf')",
     60000,
   );
   await browser.click('dialog[open] .record-modal-close');
   await browser.wait("return !document.querySelector('dialog[open]')");
-  await confirmSource(browser);
   await browser.wait("return !document.querySelector('.quotation-conflict')");
   await select(browser, "VAT classification", "VAT");
   await select(browser, "Price basis", "inclusive");
@@ -314,12 +301,14 @@ async function checkFinalization({
     "return document.querySelector('.quotation-readiness')?.textContent.includes('Printed total does not match')",
   );
   await select(browser, "Printed total represents", "net");
-  await saveFinancial(browser);
+  await saveDraft(browser);
   let saved = await current(quote);
   assert.equal(saved.financial.calculation.gross, "336.00");
   assert.equal(saved.financial.calculation.net, "332.00");
   assert.equal(saved.body.currency, "");
   assert.deepEqual(saved.financial.calculation.issues, []);
+  assert.equal(saved.checked, false);
+  assert.equal(saved.financial.checked, false);
   for (const width of [1440, 375]) {
     await browser.call("Emulation.setDeviceMetricsOverride", {
       width,
@@ -365,7 +354,7 @@ async function checkFinalization({
     );
   await browser.fill(alternateNote, "My preserved financial classification");
   await second.fill(alternateNote, "Colleague financial classification");
-  await saveFinancial(second);
+  await saveDraft(second);
   await browser.wait("return !!document.querySelector('.quotation-conflict')");
   assert.equal(
     await browser.run(
@@ -373,12 +362,11 @@ async function checkFinalization({
     ),
     "My preserved financial classification",
   );
-  await click(browser, "Keep my classifications with reviewed source");
+  await click(browser, "Keep my draft edits");
   await second.fill(alternateNote, "Changed again during financial review");
-  await saveFinancial(second);
+  await saveDraft(second);
   await browser.wait("return !!document.querySelector('.quotation-conflict')");
-  await click(browser, "Keep my classifications with reviewed source");
-  await saveFinancial(browser);
+  await click(browser, "Keep my draft edits");
   // A valid finalization survives provider failure and lost upload acknowledgement.
   const mapping = JSON.parse(
     (
@@ -396,6 +384,7 @@ async function checkFinalization({
   );
   saved = await current(quote);
   assert.equal(saved.state, "finalized");
+  assert.equal(saved.financial.review.rows.find((row) => row.id === alternative.id)?.reason, "My preserved financial classification");
   assert.equal(saved.revision.eligible, false);
   const revision = saved.revision.id,
     frozen = (
@@ -578,13 +567,6 @@ async function checkFinalization({
     "textarea[name=notes]",
     "Correction to captured quotation notes",
   );
-  await click(browser, "Save quotation");
-  await browser.wait(
-    "return !document.body.innerText.includes('Save or discard your text changes')&&document.querySelector('.project-history')?.textContent.includes('Correction to captured quotation notes')",
-  );
-  await confirmSource(browser);
-  await browser.wait("return !document.querySelector('.quotation-conflict')");
-  await saveFinancial(browser);
   await finalize(browser);
   await browser.wait(
     "return document.querySelector('.quotation-revision')?.textContent.includes('Current and eligible')",
@@ -593,6 +575,7 @@ async function checkFinalization({
   assert.equal((await current(quote)).revision.current, false);
   replacementSaved = await current(replacement);
   assert.equal(replacementSaved.revision.number, "2");
+  assert.equal(replacementSaved.body.notes, "Correction to captured quotation notes");
   await reviewApprovedPo({ second, login, logout, sql, poId: purchasing.poId, accountant: accounts[2], procurement: accounts[1], mrf, quote: replacement, action: "revokePo" });
   await checkPurchasingRebind({ browser, sql, mrf, quote: replacement, ...purchasing });
   const issuance = await checkIssuance({ browser, second, sql, drive, login, logout, poId: purchasing.poId, mrf, quote: replacement,
@@ -705,8 +688,24 @@ async function checkFinalization({
   const pending = await browser.run(
     "return new URLSearchParams(location.search).get('quote')",
   );
-  await confirmSource(browser);
-  await click(browser, "Confirm saved financial review and PHP");
+  // The legacy finalize RPC race needs a draft with the individual checks stamped.
+  const stamp = async (type, extra = {}) => {
+    const q = await current(pending);
+    const command = {
+      type, requestId: randomUUID(), quoteId: pending, expectedVersion: q.version,
+      expectedFiles: q.fileVersion, expectedFinancial: q.financial.version, ...extra,
+    };
+    const { error } = await client.rpc(
+      type === "checkFinancial" ? "quotation_financial_command" : "quotation_command",
+      { actor: buyer, command },
+    );
+    assert.equal(error, null);
+  };
+  await stamp("checkSource");
+  for (const line of (await current(pending)).body.lines.filter((line) => line.requestItemId)) {
+    await stamp("confirmMatch", { lineId: line.id });
+  }
+  await stamp("checkFinancial");
   await until(
     async () => (await current(pending)).financial.checked,
     "fresh financial confirmation for the race fixture",

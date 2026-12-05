@@ -33,8 +33,8 @@ import { decimal, money, multiply, php } from "@/src/domain/quotations/decimal";
 import { MrfDisclosureChevron } from "@/src/features/requests/MrfDisclosureChevron";
 import { QuotationOriginals } from "./QuotationOriginals";
 import { quotedSupplierFields, type QuotationIntakeStatus } from "@/src/domain/quotations/intake";
-import { QuotationFinancialReview, RevisionActions, quotationReviewIssues } from "./QuotationFinancialReview";
-import { QuotationSupplierSource } from "./QuotationSupplierSource";
+import { QuotationFinancialReview, RevisionActions, initialFinancialReview, quotationReviewIssues } from "./QuotationFinancialReview";
+import { reconcileFinancialRows } from "@/src/domain/quotations/financial";
 import { QuotationBatchIntake } from "./QuotationBatchIntake";
 import { useQuoteOperation } from "./use-quotation-operation";
 import { QuotationReviewNavigation } from "@/src/features/requests/QuotationReviewNavigation";
@@ -151,6 +151,7 @@ const historyActions: Record<string, string> = {
   "quotation.retryJob": "Retried file processing",
   "quotation.saveFinancial": "Saved financial review",
   "quotation.checkFinancial": "Confirmed financial inputs and PHP",
+  "quotation.confirmAndFinalize": "Confirmed and finalized the quotation",
   "quotation.finalize": "Finalized quotation revision",
   "quotation.prefill": "Filled draft from supplier originals",
   "quotation.startRevision": "Started replacement revision",
@@ -466,23 +467,24 @@ function NewQuotation({
 function SourceEditor({
   quote,
   view,
-  onDirtyChange,
+  draft,
+  setBody,
+  dirty,
+  reviewBusy,
+  onSaved,
   openQuote,
   history,
 }: {
   quote: QuotationDraft;
   view: QuotationsView;
-  onDirtyChange: (dirty: boolean) => void;
+  draft: QuoteBody;
+  setBody: (body: QuoteBody) => void;
+  dirty: boolean;
+  reviewBusy: boolean;
+  onSaved: (quote: QuotationDraft) => void;
   openQuote: (id: string) => void;
   history: ReactNode;
 }) {
-  const [draft, setBody] = useState<QuoteBody>(quote.body);
-  const [basis, setBasis] = useState({
-    body: quote.body,
-    version: quote.version,
-    contentVersion: quote.contentVersion,
-    state: quote.state,
-  });
   const [lineId, setLineId] = useState<string | null>(null);
   const [materialSearch, setMaterialSearch] = useState("");
   const [materialFilter, setMaterialFilter] = useState("all");
@@ -494,17 +496,6 @@ function SourceEditor({
     [reason, setReason] = useState("");
   const operation = useQuoteOperation();
   const body = quote.state === "draft" && view.role === "Procurement" ? draft : quote.body;
-  const pendingSourceIds = new Set(quote.groups.flatMap(group => group.files));
-  const verifiedSourceIds = new Set(quote.files.map(file => file.id));
-  const waitingForSource = body.lines.some(line => line.sourceFileId &&
-    pendingSourceIds.has(line.sourceFileId) && !verifiedSourceIds.has(line.sourceFileId));
-  const dirty = quote.state === "draft" && view.role === "Procurement" && JSON.stringify(draft) !== JSON.stringify(basis.body);
-  const stale =
-    basis.contentVersion !== undefined
-      ? basis.contentVersion !== quote.contentVersion ||
-        basis.state !== quote.state
-      : basis.version !== quote.version;
-  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
   const editable =
     view.role === "Procurement" &&
     quote.state === "draft" &&
@@ -513,29 +504,11 @@ function SourceEditor({
     view.role === "Procurement" &&
     quote.state !== "finalized" &&
     !!view.request?.procurementReady;
-  const busy = operation.busy;
+  const busy = operation.busy || reviewBusy;
   const selectedLine = body.lines.find((line) => line.id === lineId);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
-  const adopt = (saved: QuotationDraft) => {
-    setBody(saved.body);
-    setBasis({
-      body: saved.body,
-      version: saved.version,
-      contentVersion: saved.contentVersion,
-      state: saved.state,
-    });
-  };
   const run = async (command: QuoteInput) => {
     const result = await operation.run(command);
-    if (result?.ok && result.quote) adopt(result.quote);
+    if (result?.ok && result.quote) onSaved(result.quote);
     return result;
   };
   const changeHeader = (key: HeaderKey, value: string) => {
@@ -548,11 +521,6 @@ function SourceEditor({
         line.id === id ? { ...line, ...changes } : line,
       ),
     });
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!editable || stale || operation.conflict || waitingForSource) return;
-    await run({ type: "save", quoteId: quote.id, expectedVersion: quote.version, body });
-  };
   const headerInputs = (keys: HeaderKey[]) => (
     <div className="form-grid quote-core-details-grid">
       {keys.map((key) => (
@@ -582,26 +550,15 @@ function SourceEditor({
       ))}
     </div>
   );
-  const reviewBlocked =
-    !editable ||
-    dirty ||
-    stale ||
-    operation.conflict ||
-    busy ||
-    !quote.files.length ||
-    quote.groups.length > 0;
   const query = materialSearch.trim().toLowerCase();
   const materialRows = body.lines.map((line, index) => ({
     line, index,
     item: view.request?.items.find(item => item.id === line.requestItemId),
     confirmed: quote.matches.includes(line.id) && !dirty,
-  })).filter(({ line, item, confirmed }) =>
-    (materialFilter === "all" || (materialFilter === "review" ? !confirmed : !item)) &&
+  })).filter(({ line, item }) =>
+    (materialFilter === "all" || !item) &&
     (!query || [line.description, line.code, line.brand, line.specification, item?.name].join(" ").toLowerCase().includes(query)),
   );
-  const confirmMatch = (id: string) => run({
-    type: "confirmMatch", quoteId: quote.id, expectedVersion: quote.version, expectedFiles: quote.fileVersion, lineId: id,
-  });
   const openAction = (target: "history" | "revision" | "status") => {
     actions.current?.hidePopover();
     if (target === "status") {
@@ -615,10 +572,10 @@ function SourceEditor({
         <div className="quote-editor-title">
           <div><h2>{quote.body.supplierName || "Supplier not recorded"}</h2><Badge>{quote.state}</Badge></div>
           <p>{quote.files[0]?.name || "No supplier files attached"}{quote.files.length > 1 ? ` · +${quote.files.length - 1} files` : ""} · {quote.body.ref || "Reference needed"} · v{quote.revision?.number ?? quote.version}</p>
-          <small>{editable ? dirty ? "Unsaved source changes" : "Source draft saved" : "Read-only quotation"}</small>
+          <small>{editable ? dirty ? "Unsaved draft changes" : "Draft saved" : "Read-only quotation"}</small>
         </div>
         <div className="quote-editor-header-actions">
-          <button type="button" className="button secondary" onClick={() => setDialog("documents")}>View documents</button>
+          <button type="button" className="button secondary" disabled={busy} onClick={() => setDialog("documents")}>View documents</button>
           <button type="button" className="button secondary" ref={actionsTrigger} popoverTarget={actionsId}>More actions</button>
           <div id={actionsId} ref={actions} popover="auto" className="live-quote-actions" onBeforeToggle={event => {
             if (event.newState !== "open") return;
@@ -628,7 +585,7 @@ function SourceEditor({
               event.currentTarget.style.right = `${Math.max(12, window.innerWidth - trigger.right)}px`;
             }
           }}>
-            {canStatus && <button type="button" disabled={busy || dirty || stale} onClick={() => openAction("status")}>
+            {canStatus && <button type="button" disabled={busy || dirty} onClick={() => openAction("status")}>
               {quote.state === "draft" ? "Cancel quotation" : "Reopen quotation"}
             </button>}
             {quote.revision && <button type="button" onClick={() => openAction("revision")}>Revision and archive</button>}
@@ -644,11 +601,6 @@ function SourceEditor({
               ? "Finalized quotation source"
               : "Editable quotation draft"}
         </strong>
-        <p>
-          {quote.checked && !dirty
-            ? "Entered data checked against the saved originals."
-            : "Entered data has not been checked against the current saved originals."}
-        </p>
         {quote.supplierId ? (
           <Link href={`/suppliers/${quote.supplierId}`}>
             View the linked supplier directory profile
@@ -659,47 +611,13 @@ function SourceEditor({
         {quote.financial && editable && (
           <p>
             <a className="text-link" href="#financial-review-heading">
-              Review calculations and quotation revisions
+              Go to financial review and draft actions
             </a>
           </p>
         )}
-        {dirty && (
-          <p>
-            Save or discard your text changes before checking source data or
-            changing status.
-          </p>
-        )}
       </div>
-      {(editable && (stale || operation.conflict)) && (
-        <section className="panel" role="status">
-          <h2>Review latest saved quotation</h2>
-          <p>
-            Your input is preserved. The saved quotation changed; review all
-            differences before replacing it.
-          </p>
-          <details>
-            <summary>Latest saved fields and lines</summary>
-            <SavedSource body={quote.body} view={view} />
-          </details>
-          <button
-            className="button secondary"
-            disabled={busy}
-            onClick={() => {
-              setBasis({
-                body: quote.body,
-                version: quote.version,
-                contentVersion: quote.contentVersion,
-                state: quote.state,
-              });
-              operation.reviewed();
-            }}
-          >
-            I reviewed the latest quotation; keep my draft
-          </button>
-        </section>
-      )}
       <RecordModal open={dialog === "documents"} title="Quotation documents" onClose={() => setDialog(null)}>
-        <QuotationOriginals quote={quote} editable={editable} canRetry={canStatus} />
+        <QuotationOriginals quote={quote} lines={body.lines} editable={editable} canRetry={canStatus} />
       </RecordModal>
       <RecordModal open={dialog === "history"} title="Quotation change history" onClose={() => setDialog(null)}>
         <div className="project-history">{history}</div>
@@ -707,7 +625,7 @@ function SourceEditor({
       {quote.revision && <RecordModal open={dialog === "revision"} title="Revision and archive" onClose={() => setDialog(null)}>
         <RevisionActions quote={quote} view={view} openQuote={openQuote} />
       </RecordModal>}
-      <form className="quotation-capture form-stack" onSubmit={save}>
+      <div className="quotation-capture form-stack">
         <fieldset disabled={busy}>
           <details className="panel quote-core-details">
             <summary><span>Supplier and quotation details</span><MrfDisclosureChevron /></summary>
@@ -717,10 +635,10 @@ function SourceEditor({
               {headerInputs(financialFields)}
             </details>
           </details>
-          <QuotationSupplierSource files={quote.files}>
+          <section className="quote-material-workspace" aria-labelledby="offered-materials-heading">
             <div className="quote-editor-material-heading">
-              <div><h3>Offered materials · {body.lines.length}</h3>
-                <p className="helper-note">Check the supplier source, then confirm each item link. Review quantities and prices separately.</p></div>
+              <div><h3 id="offered-materials-heading">Offered materials · {body.lines.length}</h3>
+                <p className="helper-note">Compare quantities, prices and material links with the supplier original.</p></div>
               {editable && <button type="button" className="button secondary"
                 onClick={() => setBody({ ...body, lines: [...body.lines, emptyQuoteLine()] })}>Add offered line</button>}
             </div>
@@ -728,7 +646,7 @@ function SourceEditor({
               <input type="search" aria-label="Search offered materials" placeholder="Search materials, codes or specifications"
                 value={materialSearch} onChange={event => setMaterialSearch(event.target.value)} />
               <select aria-label="Filter offered materials" value={materialFilter} onChange={event => setMaterialFilter(event.target.value)}>
-                <option value="all">All materials</option><option value="review">Needs review</option><option value="unmatched">Unmatched / extra</option>
+                <option value="all">All materials</option><option value="unmatched">Unmatched / extra</option>
               </select>
             </div>
             <div className="live-quote-table-frame">
@@ -765,10 +683,8 @@ function SourceEditor({
                         </td>
                         <td><div className="live-quote-match">
                           <span className={confirmed ? "quote-check is-confirmed" : "muted"}>
-                            {confirmed ? "Item confirmed" : item ? "Needs confirmation" : "Unmatched / extra"}
+                            {confirmed ? "Item confirmed" : item ? "Linked to MRF" : "Unmatched / extra"}
                           </span>
-                          {editable && item && !confirmed && !!line.conversionFactor &&
-                            <button type="button" className="text-link" disabled={reviewBlocked} onClick={() => void confirmMatch(line.id)}>Confirm match</button>}
                           <button type="button" className="text-link" onClick={() => setLineId(line.id)}>Line details</button>
                         </div></td>
                       </tr>
@@ -781,7 +697,7 @@ function SourceEditor({
                 {materialRows.length === body.lines.length ? `1–${body.lines.length} of ${body.lines.length}` : `${materialRows.length} of ${body.lines.length}`} materials
               </div>}
             </div>
-          </QuotationSupplierSource>
+          </section>
           <details className="panel">
             <summary>
               Stated discounts, charges, tax and source service rows
@@ -859,48 +775,7 @@ function SourceEditor({
             )}
           </details>
         </fieldset>
-        <InlineError message={operation.error} />
-        {operation.notice && <p role="status">{operation.notice}</p>}
-        {editable && (
-          <div className="form-actions">
-            <button
-              type="button"
-              className="button secondary"
-              disabled={busy || !dirty}
-              onClick={() => {
-                if (window.confirm("Discard unsaved quotation changes?")) {
-                  adopt(quote);
-                  operation.reviewed();
-                }
-              }}
-            >
-              Discard text changes
-            </button>
-            {dirty && waitingForSource && <p className="helper-note">Your edits can be saved after the linked originals finish processing.</p>}
-            <button
-              className="button primary"
-              disabled={busy || !editable || stale || operation.conflict || waitingForSource}
-            >
-              {busy ? "Saving…" : "Save quotation"}
-            </button>
-            <button
-              type="button"
-              className="button secondary"
-              disabled={reviewBlocked}
-              onClick={() =>
-                void run({
-                  type: "checkSource",
-                  quoteId: quote.id,
-                  expectedVersion: quote.version,
-                  expectedFiles: quote.fileVersion,
-                })
-              }
-            >
-              Entered data checked against originals
-            </button>
-          </div>
-        )}
-      </form>
+      </div>
       {selectedLine && (
         <RecordModal
           open
@@ -949,16 +824,15 @@ function SourceEditor({
             </div>
           </fieldset>
           <p>
-            Confirm only that this offer meets the requested specifications. A
-            match does not change the MRF or reserve demand/stock. Enter a
-            positive conversion factor, including 1 for the same units; explain
-            unit differences.
+            Enter a positive conversion factor. Use 1 for the same units and
+            explain differences in units.
           </p>
           <div className="form-actions">
             {editable && (
               <button
                 type="button"
                 className="button secondary"
+                disabled={busy}
                 onClick={() => {
                   setBody({
                     ...body,
@@ -970,22 +844,6 @@ function SourceEditor({
                 }}
               >
                 Remove offered line
-              </button>
-            )}
-            {view.role === "Procurement" && (
-              <button
-                type="button"
-                className="button secondary"
-                disabled={
-                  reviewBlocked ||
-                  !selectedLine.requestItemId ||
-                  !selectedLine.conversionFactor
-                }
-                onClick={() =>
-                  void confirmMatch(selectedLine.id)
-                }
-              >
-                Confirm material match
               </button>
             )}
             <button
@@ -1050,6 +908,95 @@ function SourceEditor({
   );
 }
 
+type ReviewSubmission = Extract<QuoteInput, { type: "saveDraftReview" | "confirmAndFinalize" }>;
+
+function FocusedQuotation({
+  saved,
+  view,
+  openQuote,
+  onDirtyChange,
+}: {
+  saved: QuotationDraft;
+  view: QuotationsView;
+  openQuote: (id: string) => void;
+  onDirtyChange: (dirty: boolean) => void;
+}) {
+  const [localSave, setLocalSave] = useState<QuotationDraft>();
+  const quote = localSave && BigInt(localSave.version) > BigInt(saved.version) ? localSave : saved;
+  const [basis, setBasis] = useState(quote);
+  const [body, setBody] = useState(quote.body);
+  const [reviewInput, setReview] = useState(() => initialFinancialReview(quote));
+  const [retry, setRetry] = useState<ReviewSubmission | null>(null);
+  const operation = useQuoteOperation();
+  const sourceDirty = JSON.stringify(body) !== JSON.stringify(basis.body);
+  const financialDirty = JSON.stringify(reviewInput) !== JSON.stringify(initialFinancialReview(basis));
+  const dirty = sourceDirty || financialDirty;
+  const stale = basis.version !== quote.version || basis.fileVersion !== quote.fileVersion ||
+    basis.family?.version !== quote.family?.version ||
+    basis.family?.currentMrfArchiveId !== quote.family?.currentMrfArchiveId;
+  const reset = (current: QuotationDraft) => {
+    setBasis(current);
+    setBody(current.body);
+    setReview(initialFinancialReview(current));
+  };
+  if (stale && !dirty && !operation.conflict && !operation.busy && !retry) reset(quote);
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const review = reconcileFinancialRows(reviewInput, body);
+  const adopt = (current: QuotationDraft) => {
+    setLocalSave(current);
+    reset(current);
+  };
+  const submit = async (type: ReviewSubmission["type"]) => {
+    const family = basis.family;
+    let input = retry;
+    if (!input) {
+      if (stale || operation.conflict || !family?.currentMrfArchiveId) return false;
+      input = {
+        type, quoteId: basis.id, expectedVersion: basis.version,
+        expectedFiles: basis.fileVersion, expectedFamily: family.version,
+        expectedMrf: family.currentMrfArchiveId, body, review,
+      };
+    }
+    const result = await operation.run(input);
+    setRetry(!result || result.uncertain ? input : null);
+    if (result?.ok && result.quote) adopt(result.quote);
+    return !!result?.ok;
+  };
+  const reviewLatest = (keepEdits: boolean) => {
+    setBasis(quote);
+    if (!keepEdits || !sourceDirty) setBody(quote.body);
+    if (!keepEdits || !financialDirty) setReview(initialFinancialReview(quote));
+    operation.reviewed();
+  };
+  return (
+    <>
+      <div id="quotation-source" className="purchasing-anchor">
+        <SourceEditor quote={quote} view={view} draft={body} setBody={setBody} dirty={dirty}
+          reviewBusy={operation.busy || !!retry} onSaved={adopt} openQuote={openQuote}
+          history={<QuotationHistory view={view} quoteId={quote.id} />} />
+      </div>
+      <div id="quotation-financial" className="purchasing-anchor">
+        <QuotationFinancialReview quote={quote} view={view} body={body} review={review}
+          onReviewChange={(change) => setReview(typeof change === "function" ? change(review) : change)}
+          basis={basis} dirty={dirty} stale={stale} onReviewLatest={reviewLatest}
+          busy={operation.busy} conflict={operation.conflict} error={operation.error} notice={operation.notice}
+          retryType={retry?.type} submit={submit}
+          latestSource={<SavedSource body={quote.body} view={view} />} />
+      </div>
+    </>
+  );
+}
+
 export function QuotationDraftWorkspace({
   initial: data,
   workspace,
@@ -1063,8 +1010,7 @@ export function QuotationDraftWorkspace({
   const [create, setCreate] = useState(false);
   const [intake, setIntake] = useState<QuotationIntakeStatus>();
   const [savedIntakeIds, setSavedIntakeIds] = useState<string[]>([]);
-  const [sourceDirty, setSourceDirty] = useState(false);
-  const [financialDirty, setFinancialDirty] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [finalizeOpen, setFinalizeOpen] = useState(false);
   const [finalizeResults, setFinalizeResults] = useState<string[]>([]);
   const [chosenDrafts, setChosenDrafts] = useState<QuotationsView["quotes"]>([]);
@@ -1080,13 +1026,11 @@ export function QuotationDraftWorkspace({
   const quote = data.quotes.find(q => q.id === activeQuoteId);
   const procurement = data.role === "Procurement";
   const editable = procurement && !!data.request?.procurementReady;
-  const dirty = sourceDirty || financialDirty;
   const onWorkspaceDirtyChange = workspace.onDirtyChange;
   useEffect(() => { onWorkspaceDirtyChange?.(dirty); }, [dirty, onWorkspaceDirtyChange]);
   const discardEdits = () => {
     if (dirty && !window.confirm("Discard unsaved changes to this quotation?")) return false;
-    setSourceDirty(false);
-    setFinancialDirty(false);
+    setDirty(false);
     return true;
   };
   const select = (id: string) => {
@@ -1165,9 +1109,7 @@ export function QuotationDraftWorkspace({
       ) : quote ? (
         <section className="panel quotation-review-section live-quote-card" id={`quote-panel-${quote.id}`}
           role="tabpanel" aria-label={`Review ${quote.body.supplierName || "quotation"}`} data-active-quotation-id={quote.id} key={quote.id}>
-          <div id="quotation-source" className="purchasing-anchor"><SourceEditor quote={quote} view={data} onDirtyChange={setSourceDirty} openQuote={select}
-            history={<QuotationHistory view={data} quoteId={quote.id} />} /></div>
-          <div id="quotation-financial" className="purchasing-anchor"><QuotationFinancialReview quote={quote} view={data} sourceDirty={sourceDirty} onDirtyChange={setFinancialDirty} /></div>
+          <FocusedQuotation saved={quote} view={data} openQuote={select} onDirtyChange={setDirty} />
         </section>
       ) : workspace.quoteId !== null && <p role="status">This quotation is unavailable for this material request.</p>}
       </section>

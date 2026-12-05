@@ -30,9 +30,51 @@
   border-top: 1px solid var(--line);
   padding: 16px 0;
 }
-.quotation-originals li {
+.record-dialog:has(.quotation-originals) {
+  --record-dialog-viewport-space: clamp(24px, 6vw, 80px);
+  width: min(820px, calc(100vw - var(--record-dialog-viewport-space)));
+}
+.quotation-originals { display: grid; gap: 14px; min-width: 0; }
+.quote-originals-heading,
+.quote-original-row,
+.quote-original-actions { display: flex; align-items: center; gap: 8px; }
+.quote-originals-heading,
+.quote-original-row { justify-content: space-between; gap: 12px; }
+.quote-originals-heading h3,
+.quote-original-edit h4,
+.quotation-originals p { margin: 0; }
+.quote-original-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.quote-original-row { padding: 12px; }
+.quote-original-row + .quote-original-row { border-block-start: 1px solid var(--line); }
+.quote-original-name { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.quote-original-actions { flex: none; flex-wrap: wrap; }
+.quote-original-actions .button { min-height: 36px; padding: 6px 10px; }
+.quote-original-empty,
+.quote-original-edit,
+.quote-original-notice {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
   overflow-wrap: anywhere;
-  margin-bottom: 10px;
+}
+.quote-original-empty { text-align: center; }
+.quote-original-edit,
+.quote-original-notice { display: grid; gap: 10px; }
+.quote-original-notice ul { margin: 0; padding-inline-start: 20px; }
+.quote-original-edit input { min-width: 0; max-width: 100%; }
+.quote-original-edit .form-actions { margin: 0; flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .record-dialog:has(.quotation-originals) { padding: 16px; }
+  .quote-original-row { flex-direction: column; align-items: stretch; }
+  .quote-original-actions .button,
+  .quote-original-actions button { min-height: 44px; }
 }
 .quotation-extraction {
   border-block-start: 1px solid var(--line);
@@ -197,11 +239,6 @@
 }
 .live-quote-card .quote-core-details[open] > summary { margin-block-end: 16px; }
 .live-quote-card .quote-material-workspace { margin-block-start: 18px; }
-.live-quote-card .quote-material-workspace.has-source {
-  grid-template-columns: minmax(0, 1fr) minmax(280px, min(27%, 400px));
-}
-.live-quote-materials { min-width: 0; }
-.live-quote-show-source { margin-block-end: 12px; }
 .live-quote-table-frame { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .live-quote-table-frame .live-quote-table-scroll { max-height: min(54dvh, 520px); overflow: auto; border: 0; border-radius: 0; box-shadow: none; }
 .live-quote-table-scroll:focus-visible { outline-offset: -2px; }
@@ -224,11 +261,6 @@
 .live-quote-match { display: grid; justify-items: start; gap: 3px; overflow-wrap: anywhere; }
 .live-quote-match .text-link { text-align: start; }
 .live-quote-table-footer { padding: 9px 10px; background: var(--surface); border-block-start: 1px solid var(--line); font-size: 12px; }
-.live-quote-source { max-height: 650px; }
-.live-quote-expand { align-self: start; margin-block-end: 8px; }
-.live-quote-expanded-preview { height: min(65dvh, 710px); }
-.live-quote-expanded-preview img,
-.live-quote-source img { display: block; width: 100%; height: auto; object-fit: contain; }
 .live-quote-card .quotation-financial-review { margin-block-start: 20px; padding: 16px 0 0; border: 0; border-block-start: 1px solid var(--line); box-shadow: none; }
 .live-quote-financial-layout { display: grid; gap: 16px; align-items: start; }
 .live-quote-financial-fields,

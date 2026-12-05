@@ -90,9 +90,9 @@ async function checkCapture({
     await page.wait("return !document.querySelector('dialog[open]')");
   };
   const save = async (page) => {
-    await click(page, "Save quotation");
+    await click(page, "Save draft");
     await page.wait(
-      "return !document.body.innerText.includes('Save or discard your text changes')&&[...document.querySelectorAll('button')].some(b=>b.textContent==='Save quotation'&&!b.disabled)",
+      "return document.querySelector('.quotation-financial-review')?.textContent.includes('Quotation draft saved.')",
     );
   };
   await login(browser, accounts[0]);
@@ -167,22 +167,22 @@ async function checkCapture({
   await second.fill("input[name=ref]", "Saved by colleague");
   await save(second);
   await browser.wait(
-    "return document.body.innerText.includes('Review latest saved quotation')",
+    "return !!document.querySelector('.quotation-conflict')",
   );
   assert.equal(
     await browser.run("return document.querySelector('input[name=ref]').value"),
     "Preserved local source",
   );
-  await click(browser, "I reviewed the latest quotation; keep my draft");
+  await click(browser, "Keep my draft edits");
   await second.fill("input[name=ref]", "Changed again");
   await save(second);
   await browser.wait(
-    "return document.body.innerText.includes('Review latest saved quotation')",
+    "return !!document.querySelector('.quotation-conflict')",
   );
-  await click(browser, "I reviewed the latest quotation; keep my draft");
+  await click(browser, "Keep my draft edits");
   await save(browser);
   await browser.wait(
-    "return !document.body.innerText.includes('Review latest saved quotation')",
+    "return !document.querySelector('.quotation-conflict')",
   );
   assert.equal(
     (
@@ -233,11 +233,12 @@ async function checkCapture({
   await click(browser, "View documents");
   // Interrupted chunks survive reload and require matching local-file reselection.
   drive.faults.pauseUploads = true;
+  await click(browser, "Add files");
   await select([
     { name: "offer.pdf", mime: "application/pdf", bytes },
     { name: "offer.png", mime: "image/png", bytes: image },
   ]);
-  await click(browser, "Save original group");
+  await click(browser, "Save files");
   await browser.wait(
     "return !!document.querySelector('.quotation-originals [role=alert]')",
   );
@@ -255,27 +256,24 @@ async function checkCapture({
   ]);
   await click(browser, "Resume uploads");
   await browser.wait(
-    "return document.querySelectorAll('.quotation-originals a[download],.quotation-originals li>a:first-of-type').length===2&&!document.body.innerText.includes('Group uploading')",
+    "return document.querySelectorAll('.quotation-originals a[target=_blank]').length===2&&!document.body.innerText.includes('Originals update in progress')",
     60000,
   );
-  await browser.wait(
-    "return [...document.querySelectorAll('button')].some(b=>b.textContent==='Entered data checked against originals'&&!b.disabled)",
-  );
   await closeDialog(browser);
-  await click(browser, "Line details");
-  await click(browser, "Confirm material match");
   await browser.wait(
-    "return document.querySelector('.quotation-source-table')?.textContent.includes('Item confirmed')",
-  );
-  await click(browser, "Close line details");
-  await click(browser, "Entered data checked against originals");
-  await browser.wait(
-    "return document.querySelector('.quotation-review-status')?.textContent.includes('Entered data checked against the saved originals.')",
+    "return document.querySelector('.quotation-source-table')?.textContent.includes('Linked to MRF')",
   );
   const original = JSON.parse(
     (await sql(`select private.quotation_view('${quote}');`)).output.trim(),
   );
   assert.equal(original.files.length, 2);
+  assert.equal(original.checked, false);
+  await click(browser, "View documents");
+  assert.deepEqual(
+    await browser.run("return [...document.querySelectorAll('dialog[open] .quotation-originals li a[target=_blank]')].map(link=>link.getAttribute('href')).sort()"),
+    original.files.map((file) => "/api/quotation-files/" + file.id).sort(),
+  );
+  await closeDialog(browser);
   const cookie = (await browser.call("Network.getAllCookies")).cookies
     .filter((c) => c.domain === "127.0.0.1")
     .map((c) => `${c.name}=${c.value}`)
@@ -300,6 +298,7 @@ async function checkCapture({
     )
   )
     await click(browser, "I reviewed the latest original group");
+  await click(browser, "Replace");
   await select([
     {
       name: "damaged.png",
@@ -307,7 +306,7 @@ async function checkCapture({
       bytes: Buffer.from("not a decodable image"),
     },
   ]);
-  await click(browser, "Save original group");
+  await click(browser, "Save replacement");
   await browser.wait(
     "return document.querySelector('.quotation-originals')?.textContent.includes('Unreadable or mismatched original')",
     60000,
@@ -322,20 +321,18 @@ async function checkCapture({
   );
   await click(browser, "Cancel unfinished group");
   await browser.wait(
-    "return !document.body.innerText.includes('Group uploading')",
+    "return !document.body.innerText.includes('Originals update in progress')",
   );
   await browser.wait("return !document.querySelector('.quotation-originals')?.textContent.includes('Checking original: failed')");
   await closeDialog(browser);
   await browser.fill("input[name=ref]", "Dirty after review");
-  assert.equal(
-    await browser.run(
-      "return [...document.querySelectorAll('button')].find(b=>b.textContent==='Entered data checked against originals').disabled",
-    ),
-    true,
+  assert.notEqual(
+    (await sql(`select body->>'ref' from private.quotation_drafts where id='${quote}';`)).output.trim(),
+    "Dirty after review",
   );
   await save(browser);
   await browser.wait(
-    `return document.querySelector('[data-quote-id="${quote}"]')?.textContent.includes('Dirty after review')&&document.querySelector('.quotation-review-status')?.textContent.includes('has not been checked')`,
+    `return document.querySelector('[data-quote-id="${quote}"]')?.textContent.includes('Dirty after review')`,
   );
   await click(browser, "More actions");
   await click(browser, "Cancel quotation");

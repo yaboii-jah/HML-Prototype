@@ -70,29 +70,86 @@ begin
   select id into job from private.quotation_jobs where file_id=file and kind='validate';
   part:=public.quotation_worker(job,'claim'); lease:=(part->>'lease')::uuid;
   perform public.quotation_worker(job,'checkpoint',lease,'{"verified":true}'); perform public.quotation_worker(job,'complete',lease);
-  perform pg_temp.quotation_test_action(buyer,quote,'confirmMatch',jsonb_build_object('lineId',line_id));
-  perform pg_temp.quotation_test_action(buyer,quote,'checkSource');
   review:=jsonb_build_object('vatStatus','VAT','priceBasis','inclusive','vatRate','12','subtotalBasis','materials','totalBasis','gross',
     'rows',jsonb_build_array(jsonb_build_object('id',line_id,'role','material','discountType','none','taxable',null,'free',false,'reason','','printedBasis','input','summaryBasis','','amountField','printedTotal')),'adjustments','[]'::jsonb);
   calculation:=jsonb_build_object('ruleVersion','hml-quotation-2026-11-05-v1','materials','112.00','subtotal','112.00','vat','12.00','gross','112.00','ewtGoods','1.00','ewtServices','0.00','net','111.00',
     'rows',jsonb_build_array(jsonb_build_object('id',line_id,'label','Cement','role','material','input','112.00','contribution','112.00','taxable',true,'excluded',false,'reason','')),
     'adjustments','[]'::jsonb,'comparisons','[]'::jsonb,'issues','[]'::jsonb);
-  begin perform pg_temp.quotation_test_action(reader,quote,'saveFinancial',jsonb_build_object('review',review),calculation); raise exception 'Reader wrote finances'; exception when insufficient_privilege then null; end;
-  perform pg_temp.quotation_test_action(buyer,quote,'saveFinancial',jsonb_build_object('review',review),calculation);
-  saved:=private.quotation_view(quote);
-  result:=pg_temp.quotation_test_action(buyer,quote,'saveFinancial',jsonb_build_object('review',review),calculation);
-  if result->>'changed'<>'false' or result->'quote'->'financial'->>'version'<>saved->'financial'->>'version' then raise exception 'Financial no-op changed versions'; end if;
-  begin perform pg_temp.quotation_test_action(buyer,quote,'finalize','{}',calculation); raise exception 'Unchecked finances finalized'; exception when sqlstate 'P4504' then null; end;
-  perform pg_temp.quotation_test_action(buyer,quote,'checkFinancial');
-  if not quote_only then
+  if quote_only then
+    saved:=private.quotation_view(quote);
+    command:=jsonb_build_object('type','saveDraftReview','requestId',gen_random_uuid(),'quoteId',quote,
+      'expectedVersion',saved->>'version','expectedFiles',saved->>'fileVersion',
+      'expectedFamily',saved#>>'{family,version}','expectedMrf',mrf_archive,'review',review,
+      'body',jsonb_set(body,'{notes}','"Draft edits"'));
+    begin
+      perform public.quotation_financial_command(reader,command,calculation);
+      raise exception 'Reader saved a draft review';
+    exception when insufficient_privilege then null; end;
+    result:=public.quotation_financial_command(buyer,command,calculation);
+    if result#>>'{quote,body,notes}' is distinct from 'Draft edits'
+      or result#>'{quote,financial,review}' is distinct from review
+      or result#>>'{quote,checked}' is distinct from 'false'
+      or result#>>'{quote,financial,checked}' is distinct from 'false'
+      or result#>'{quote,matches}' is distinct from '[]'::jsonb
+      or public.quotation_financial_command(buyer,command,calculation) is distinct from result then
+      raise exception 'Draft did not save both editors without sign-off, or retry changed the result';
+    end if;
+    saved:=result->'quote';
+    command:=command||jsonb_build_object('type','confirmAndFinalize','requestId',gen_random_uuid(),
+      'expectedVersion',saved->>'version','body',jsonb_set(body,'{notes}','"Final edits"'));
+    begin
+      perform public.quotation_financial_command(buyer,command||jsonb_build_object('expectedVersion','1'),calculation);
+      raise exception 'Stale source or financial settings finalized';
+    exception when serialization_failure then null; end;
+    begin
+      perform public.quotation_financial_command(buyer,command||jsonb_build_object('expectedFiles','1'),calculation);
+      raise exception 'Stale originals finalized';
+    exception when serialization_failure then null; end;
+    begin
+      perform public.quotation_financial_command(buyer,command||jsonb_build_object('expectedMrf',gen_random_uuid()),calculation);
+      raise exception 'Stale MRF finalized';
+    exception when serialization_failure then null; end;
+    begin
+      perform public.quotation_financial_command(buyer,command,jsonb_set(calculation,'{issues}','["Unreconciled amount"]'));
+      raise exception 'Unreconciled finances finalized';
+    exception when sqlstate 'P4504' then null; end;
+    if private.quotation_view(quote) is distinct from saved
+      or exists(select 1 from private.quotation_operations where id=(command->>'requestId')::uuid) then
+      raise exception 'Failed finalization left partial edits, checks or a retry receipt';
+    end if;
+    result:=public.quotation_financial_command(buyer,command,calculation);
+    if result#>>'{quote,body,notes}' is distinct from 'Final edits'
+      or result#>>'{quote,checked}' is distinct from 'true'
+      or result#>>'{quote,financial,checked}' is distinct from 'true'
+      or not (result#>'{quote,matches}') ? line_id::text
+      or public.quotation_financial_command(buyer,command,calculation) is distinct from result then
+      raise exception 'Single review did not finalize the submitted edits or retry changed the result';
+    end if;
+    if (select count(*) from private.quotation_revisions where quote_id=quote)<>1 then
+      raise exception 'Single review created more than one revision';
+    end if;
+    begin
+      perform public.quotation_financial_command(buyer,jsonb_set(command,'{body,notes}','"Different edits"'),calculation);
+      raise exception 'A reused confirmation identity accepted different edits';
+    exception when sqlstate 'P4503' then null; end;
+  else
+    perform pg_temp.quotation_test_action(buyer,quote,'confirmMatch',jsonb_build_object('lineId',line_id));
+    perform pg_temp.quotation_test_action(buyer,quote,'checkSource');
+    begin perform pg_temp.quotation_test_action(reader,quote,'saveFinancial',jsonb_build_object('review',review),calculation); raise exception 'Reader wrote finances'; exception when insufficient_privilege then null; end;
+    perform pg_temp.quotation_test_action(buyer,quote,'saveFinancial',jsonb_build_object('review',review),calculation);
+    saved:=private.quotation_view(quote);
+    result:=pg_temp.quotation_test_action(buyer,quote,'saveFinancial',jsonb_build_object('review',review),calculation);
+    if result->>'changed'<>'false' or result->'quote'->'financial'->>'version'<>saved->'financial'->>'version' then raise exception 'Financial no-op changed versions'; end if;
+    begin perform pg_temp.quotation_test_action(buyer,quote,'finalize','{}',calculation); raise exception 'Unchecked finances finalized'; exception when sqlstate 'P4504' then null; end;
+    perform pg_temp.quotation_test_action(buyer,quote,'checkFinancial');
     update private.suppliers set is_active=false where id=supplier;
     begin perform pg_temp.quotation_test_action(buyer,quote,'finalize','{}',calculation); raise exception 'Inactive offer finalized'; exception when sqlstate 'P4504' then null; end;
     update private.suppliers set is_active=true where id=supplier;
+    saved:=private.quotation_view(quote);
+    command:=jsonb_build_object('type','finalize','requestId',gen_random_uuid(),'quoteId',quote,'expectedVersion',saved->>'version','expectedFiles',saved->>'fileVersion','expectedFinancial',saved->'financial'->>'version','expectedFamily',saved->'family'->>'version');
+    result:=public.quotation_financial_command(buyer,command,calculation);
+    if public.quotation_financial_command(buyer,command,calculation)<>result then raise exception 'Finalize retry changed outcome'; end if;
   end if;
-  saved:=private.quotation_view(quote);
-  command:=jsonb_build_object('type','finalize','requestId',gen_random_uuid(),'quoteId',quote,'expectedVersion',saved->>'version','expectedFiles',saved->>'fileVersion','expectedFinancial',saved->'financial'->>'version','expectedFamily',saved->'family'->>'version');
-  result:=public.quotation_financial_command(buyer,command,calculation);
-  if public.quotation_financial_command(buyer,command,calculation)<>result then raise exception 'Finalize retry changed outcome'; end if;
   revision:=(result->'quote'->'revision'->>'id')::uuid;
   if result->'quote'->'revision'->>'eligible' is distinct from 'false' or result->'quote'->'revision'->>'current' is distinct from 'false' then raise exception 'Pending archive became eligible or omitted its boolean state'; end if;
   -- Revert this alternate branch after proving that withdrawing the first pending

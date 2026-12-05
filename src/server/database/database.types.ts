@@ -2861,6 +2861,9 @@ isOneToOne: true
 "quotation_ready_files":
 { Args: { "q": Omit<Database["private"]['Tables']["quotation_drafts"]['Row'], Database["private"]['Tables']["quotation_drafts"]['ComputedFields']> }; Returns: boolean
                            },
+"quotation_review_command":
+{ Args: { "actor": Json,"calculation": Json,"command": Json }; Returns: Json
+                           },
 "quotation_review_pdf":
 { Args: { "actor": Json,"revision_id": string }; Returns: Json
                            },
