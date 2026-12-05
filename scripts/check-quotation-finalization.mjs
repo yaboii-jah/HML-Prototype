@@ -93,7 +93,12 @@ async function checkFinalization({
     };
   };
   const click = async (page, label) => {
-    const expression = `const button=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(label)}&&!b.disabled);`;
+    if (["Start revision", "Withdraw revision", "Review corrected MRF", "Recheck and activate", "Retry quotation archive"].includes(label)
+      && !await page.run("return !!document.querySelector('dialog[open] .quotation-revision')")) {
+      await click(page, "More actions");
+      await click(page, "Revision and archive");
+    }
+    const expression = `const root=[...document.querySelectorAll('dialog[open]')].at(-1)??document;const button=[...root.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(label)}&&!b.disabled&&b.checkVisibility());`;
     await page.wait(expression + "return !!button;");
     await page.run(expression + "button.click();");
   };
@@ -109,7 +114,7 @@ async function checkFinalization({
     // Opening a harmless details dialog proves this client boundary is hydrated
     // before assigning a synthetic file selection or dispatching form input.
     await page.wait(
-      "if(!document.querySelector('.record-dialog'))[...document.querySelectorAll('button')].find(b=>b.textContent==='Line details'&&!b.disabled)?.click();return !!document.querySelector('.record-dialog input[name=line-description]')",
+      "if(!document.querySelector('dialog[open]'))[...document.querySelectorAll('button')].find(b=>b.textContent==='Line details'&&!b.disabled)?.click();return !!document.querySelector('dialog[open] input[name=line-description]')",
     );
     await click(page, "Close line details");
   };
@@ -127,7 +132,7 @@ async function checkFinalization({
     await click(page, "Line details");
     await click(page, "Confirm material match");
     await page.wait(
-      "return document.querySelector('.quotation-source-table')?.textContent.includes('Confirmed')",
+      "return document.querySelector('.quotation-source-table')?.textContent.includes('Item confirmed')",
     );
     await click(page, "Close line details");
     await click(page, "Entered data checked against originals");
@@ -137,6 +142,7 @@ async function checkFinalization({
   };
   const finalize = async (page) => {
     await click(page, "Confirm saved financial review and PHP");
+    await page.wait("return document.querySelector('.live-quote-computations')?.textContent.includes('Financial review confirmed')");
     await click(page, "Finalize quotation revision");
     await click(page, "Finalize and archive revision");
     await page.wait(
@@ -148,6 +154,11 @@ async function checkFinalization({
     await click(page, button);
     await page.fill("textarea[name=revisionReason]", reason);
     await click(page, submit);
+    await page.wait("return !document.querySelector('dialog[open] textarea[name=revisionReason]')");
+    if (await page.run("return !!document.querySelector('dialog[open] .quotation-revision')")) {
+      await page.click("dialog[open] .record-modal-close");
+      await page.wait("return !document.querySelector('dialog[open]')");
+    }
   };
   await login(browser, accounts[0]);
   await login(second, accounts[1]);
@@ -249,12 +260,13 @@ async function checkFinalization({
       },
     }),
   ).quoteId;
-  const path = `/requests/${mrf}/quotes/${quote}`;
+  const path = `/requests/${mrf}/procurement?step=review&quote=${quote}`;
   await browser.navigate(path);
   await browser.wait(
     "return !!document.querySelector('.quotation-originals input[type=file]')",
   );
   await readyQuotationEditor(browser);
+  await click(browser, "View documents");
   await browser.run(
     `const data=new DataTransfer();data.items.add(new File([Uint8Array.from(atob('${bytes.toString("base64")}'),c=>c.charCodeAt(0))],'financial-original.pdf',{type:'application/pdf'}));const input=document.querySelector('.quotation-originals input[type=file]');input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));`,
   );
@@ -263,8 +275,10 @@ async function checkFinalization({
     "return document.querySelector('.quotation-originals')?.textContent.includes('financial-original.pdf')&&!document.body.innerText.includes('Group uploading')",
     60000,
   );
+  await browser.click('dialog[open] .record-modal-close');
+  await browser.wait("return !document.querySelector('dialog[open]')");
   await confirmSource(browser);
-  await click(browser, "Keep my classifications with reviewed source");
+  await browser.wait("return !document.querySelector('.quotation-conflict')");
   await select(browser, "VAT classification", "VAT");
   await select(browser, "Price basis", "inclusive");
   await browser.fill("input[name=reviewVatRate]", "12");
@@ -412,6 +426,8 @@ async function checkFinalization({
     providerCount + 2,
     "Lost acknowledgement created no duplicate review folder or PDF",
   );
+  await browser.click('dialog[open] .record-modal-close');
+  await browser.wait("return !document.querySelector('dialog[open]')");
   const reviewPdf = [...drive.files.values()].find(file => file.appProperties?.hmlQuotationRevision === revision && file.mimeType === "application/pdf");
   const revisionFolder = drive.files.get(reviewPdf.parents[0]);
   const supplierFolder = drive.files.get(revisionFolder.parents[0]);
@@ -510,7 +526,7 @@ async function checkFinalization({
     "Reconfirm current MRF",
   );
   await browser.wait(
-    "return document.querySelector('.record-dialog')?.textContent.includes('Saved revision information changed')",
+    "return [...document.querySelectorAll('dialog[open]')].at(-1)?.textContent.includes('Saved revision information changed')",
   );
   assert.equal(
     await browser.run(
@@ -546,10 +562,10 @@ async function checkFinalization({
     "Start quotation revision",
   );
   await browser.wait(
-    `return location.pathname.startsWith('/requests/${mrf}/quotes/')&&!location.pathname.endsWith('${quote}')&&!!document.querySelector('input[name=ref]')`,
+    `const selected=new URLSearchParams(location.search).get('quote');return selected&&selected!=='${quote}'&&!!document.querySelector('[data-active-quotation-id="'+selected+'"] input[name=ref]')`,
   );
   const replacement = await browser.run(
-    "return location.pathname.split('/').at(-1)",
+    "return new URLSearchParams(location.search).get('quote')",
   );
   let replacementSaved = await current(replacement);
   assert.equal(replacementSaved.checked, false);
@@ -557,6 +573,7 @@ async function checkFinalization({
   assert.deepEqual(replacementSaved.matches, []);
   assert.deepEqual(replacementSaved.files, (await current(quote)).files);
   assert.equal((await current(quote)).revision.eligible, true);
+  await browser.run("document.querySelector('.live-quote-card .quote-core-details').open=true");
   await browser.fill(
     "textarea[name=notes]",
     "Correction to captured quotation notes",
@@ -566,7 +583,7 @@ async function checkFinalization({
     "return !document.body.innerText.includes('Save or discard your text changes')&&document.querySelector('.project-history')?.textContent.includes('Correction to captured quotation notes')",
   );
   await confirmSource(browser);
-  await click(browser, "Keep my classifications with reviewed source");
+  await browser.wait("return !document.querySelector('.quotation-conflict')");
   await saveFinancial(browser);
   await finalize(browser);
   await browser.wait(
@@ -642,7 +659,7 @@ async function checkFinalization({
   // Reader sees frozen evidence; Site remains denied even on its assigned MRF.
   await logout(second);
   await login(second, accounts[2]);
-  await second.navigate(`/requests/${mrf}/quotes/${replacement}`);
+  await second.navigate(`/requests/${mrf}/procurement?step=review&quote=${replacement}`);
   await second.wait("return !!document.querySelector('.quotation-revision')");
   assert.equal(
     await second.run(
@@ -683,10 +700,10 @@ async function checkFinalization({
     "Start quotation revision",
   );
   await browser.wait(
-    `return !location.pathname.endsWith('${replacement}')&&!!document.querySelector('input[name=ref]')`,
+    `const selected=new URLSearchParams(location.search).get('quote');return selected&&selected!=='${replacement}'&&!!document.querySelector('[data-active-quotation-id="'+selected+'"] input[name=ref]')`,
   );
   const pending = await browser.run(
-    "return location.pathname.split('/').at(-1)",
+    "return new URLSearchParams(location.search).get('quote')",
   );
   await confirmSource(browser);
   await click(browser, "Confirm saved financial review and PHP");

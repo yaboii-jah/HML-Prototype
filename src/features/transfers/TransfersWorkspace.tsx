@@ -1,5 +1,6 @@
 'use client';
 
+import { procurementHref } from "@/src/domain/purchasing/procurement";
 import { RecentHistory } from "@/src/components/ui/RecentHistory";
 import Link from 'next/link';
 import { useRef, useState } from 'react';
@@ -212,7 +213,7 @@ function TransferDetail({ record,busy,send,refresh }: { record:TransferRecord; b
   </>;
 }
 
-export function TransfersWorkspace({ initial,recordId,sourcingPage=false,lifecycle=null }: { initial:TransferView; recordId?:string; sourcingPage?:boolean; lifecycle?:MonitoringView<"lifecycle">|null }) {
+export function TransfersWorkspace({ initial,recordId,sourcingPage=false,lifecycle=null,embedded=false }: { initial:TransferView; recordId?:string; sourcingPage?:boolean; lifecycle?:MonitoringView<"lifecycle">|null; embedded?:boolean }) {
   const live=useFoundationRealtime();
   const view=live.view?.kind==='transfers'?live.view.data:initial;
   const selected=view.records.find(r=>r.id===recordId);
@@ -262,19 +263,19 @@ export function TransfersWorkspace({ initial,recordId,sourcingPage=false,lifecyc
     }
   }
   return <div className="stock-transfer-detail">
-    {selected ? <div className="stock-transfer-heading">
+    {!embedded && (selected ? <div className="stock-transfer-heading">
       <RecordHeader backHref="/stock-transfers" backLabel="All transfers" eyebrow="Stock transfers"
         title={selected.ref ?? "Suitability review"} badges={<Badge value={statusLabel(selected)} />} />
     </div> : <PageHeader title={sourcingPage?'Source project stock':recordId?'Suitability review':'Stock transfers'}
       description={sourcingPage?view.sourcing?.requestRef:undefined}
-      actions={(recordId||sourcingPage)?<Link className="button secondary" href="/stock-transfers">All transfers</Link>:undefined} />}
+      actions={(recordId||sourcingPage)?<Link className="button secondary" href="/stock-transfers">All transfers</Link>:undefined} />)}
     {selected && <section className="panel" aria-label="Transfer overview">
       <TransferRoute record={selected} />
     </section>}
     {message&&<p role="status" className="notice">{message}</p>}
     {uncertain&&<div><button type="button" className="button primary" disabled={busy} onClick={()=>void perform()}>Check saved outcome</button></div>}
     {sourcingPage&&view.sourcing&&<section className="panel">
-      <Link className="back-link" href={`/requests/${view.sourcing.requestId}/purchasing`}>Back to purchasing</Link>
+      {!embedded && <Link className="back-link" href={procurementHref(view.sourcing.requestId, "compare")}>Back to purchasing</Link>}
       <StockSourcingPlanner key={view.sourcing.requestId} sourcing={view.sourcing} lifecycle={lifecycle} busy={busy||uncertain} uncertain={uncertain} sent={sent} error={sourcingError} send={perform} />
     </section>}
     {selected&&<TransferActionFeedback.Provider value={{

@@ -151,3 +151,115 @@
     gap: 4px;
   }
 }
+
+.live-quote-review { margin-block-start: var(--space-lg); }
+.live-quote-batch-actions { justify-content: flex-end; }
+.live-quote-card { min-width: 0; margin-block-start: 16px; }
+.live-quote-card .quotation-capture { width: 100%; max-width: none; }
+.live-quote-header { padding-block-end: 16px; margin-block-end: 16px; border-block-end: 1px solid var(--line); }
+.live-quote-header .quote-editor-title { min-width: 0; overflow-wrap: anywhere; }
+.live-quote-header .quote-editor-title h2 { margin: 0; }
+.live-quote-actions {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 190px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.live-quote-actions button {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  font: inherit;
+}
+.live-quote-actions button:hover:not(:disabled) { background: var(--control-hover); }
+.live-quote-card .quotation-review-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 10px 0; margin: 0 0 12px; box-shadow: none; border: 0; }
+.live-quote-card .quotation-review-status[hidden] { display: none; }
+.live-quote-card .quotation-review-status p { margin: 0; }
+.live-quote-card .quote-core-details { box-shadow: none; }
+.live-quote-card .quote-core-details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+}
+.live-quote-card .quote-core-details[open] > summary { margin-block-end: 16px; }
+.live-quote-card .quote-material-workspace { margin-block-start: 18px; }
+.live-quote-card .quote-material-workspace.has-source {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, min(27%, 400px));
+}
+.live-quote-materials { min-width: 0; }
+.live-quote-show-source { margin-block-end: 12px; }
+.live-quote-table-frame { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.live-quote-table-frame .live-quote-table-scroll { max-height: min(54dvh, 520px); overflow: auto; border: 0; border-radius: 0; box-shadow: none; }
+.live-quote-table-scroll:focus-visible { outline-offset: -2px; }
+.live-quote-table-frame table { min-width: 710px; table-layout: fixed; }
+.live-quote-table-frame :is(th,td) { vertical-align: top; padding: 8px 6px; }
+.live-quote-table-frame thead th { position: sticky; inset-block-start: 0; z-index: 1; background: var(--paper); }
+.live-quote-table-frame th:nth-child(1) { width: 38px; }
+.live-quote-table-frame th:nth-child(3),
+.live-quote-table-frame th:nth-child(4) { width: 74px; }
+.live-quote-table-frame th:nth-child(5),
+.live-quote-table-frame th:nth-child(6) { width: 91px; }
+.live-quote-table-frame th:nth-child(7) { width: 130px; }
+.live-quote-table-frame :is(input,textarea,select) { min-width: 0; width: 100%; max-width: none; }
+.live-quote-table-frame td:nth-child(3) input { text-align: center; }
+.live-quote-table-frame td:nth-child(5) input { text-align: end; }
+.live-quote-table-frame textarea { resize: vertical; }
+.live-quote-table-frame .field { margin-block: 5px 0; }
+.live-quote-table-frame .field span { font-size: 11px; }
+.live-quote-line-amount { text-align: end; font-variant-numeric: tabular-nums; font-weight: 700; overflow-wrap: anywhere; }
+.live-quote-match { display: grid; justify-items: start; gap: 3px; overflow-wrap: anywhere; }
+.live-quote-match .text-link { text-align: start; }
+.live-quote-table-footer { padding: 9px 10px; background: var(--surface); border-block-start: 1px solid var(--line); font-size: 12px; }
+.live-quote-source { max-height: 650px; }
+.live-quote-expand { align-self: start; margin-block-end: 8px; }
+.live-quote-expanded-preview { height: min(65dvh, 710px); }
+.live-quote-expanded-preview img,
+.live-quote-source img { display: block; width: 100%; height: auto; object-fit: contain; }
+.live-quote-card .quotation-financial-review { margin-block-start: 20px; padding: 16px 0 0; border: 0; border-block-start: 1px solid var(--line); box-shadow: none; }
+.live-quote-financial-layout { display: grid; gap: 16px; align-items: start; }
+.live-quote-financial-fields,
+.live-quote-computations { min-width: 0; }
+.live-quote-financial-fields { display: grid; gap: 12px; }
+.live-quote-financial-panel,
+.live-quote-computations,
+.live-quote-financial-fields fieldset.live-quote-vat {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.live-quote-financial-fields fieldset.live-quote-vat legend { padding-inline: 5px; margin-block-end: 0; }
+.live-quote-computations h3,
+.live-quote-financial-panel h3 { margin-block: 0 6px; }
+.live-quote-computations p { margin-block: 0; }
+.live-quote-vat-summary { display: flex; flex-wrap: wrap; gap: 12px 28px; margin-block-end: 0; }
+.live-quote-vat-summary dt { color: var(--muted); font-size: 12px; }
+.live-quote-vat-summary dd { margin: 4px 0 0; font-weight: 600; }
+.live-quote-overview { display: grid; gap: 10px; margin-block-start: 16px; }
+.live-quote-overview-card { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.live-quote-overview-card > div { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.live-quote-overview-card :is(h3,p) { margin: 0; }
+.live-quote-history li { padding-block: 10px; overflow-wrap: anywhere; }
+.live-quote-history li > small { display: block; color: var(--muted); }
+@media (min-width: 1000px) {
+  .live-quote-financial-layout { grid-template-columns: minmax(0, 1fr) minmax(280px, 26%); }
+}
+@media (max-width: 720px) {
+  .live-quote-header { flex-direction: column; align-items: stretch; }
+  .live-quote-header .quote-editor-header-actions { justify-content: flex-start; max-width: none; }
+  .live-quote-header .quote-editor-title p { white-space: normal; }
+}

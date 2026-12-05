@@ -47,7 +47,7 @@ export async function checkTransferApproval({ browser,second,client,sql,login,lo
   const source=await staff('Site Personnel',fixture.source);
   await logout(browser); await login(browser,procurement);
   await browser.navigate(`/stock-transfers/source/${fixture.request}`);
-  await browser.wait("return !!document.querySelector('.live-stock-sourcing tbody select')");
+  await browser.wait("return location.pathname.endsWith('/procurement')&&!!document.querySelector('[data-procurement-panel=stock]:not([hidden]) .live-stock-sourcing tbody select')");
   const chooseSource = (id, stockId) => browser.wait(`const source=document.querySelector('.stock-source-fields select');
     if (source?.value===${JSON.stringify(id)} && [...document.querySelectorAll('.stock-source-control option')].some(option=>option.value===${JSON.stringify(stockId)})) return true;
     if (source && [...source.options].some(option=>option.value===${JSON.stringify(id)})) {

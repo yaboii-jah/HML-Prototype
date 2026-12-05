@@ -28,6 +28,7 @@
 @import "../src/styles/suppliers.css";
 @import "../src/styles/quotation-capture.css";
 @import "../src/styles/mrf-walkthrough.css";
+@import "../src/styles/procurement-walkthrough.css";
 /* Foundation connection feedback uses the existing application controls. */
 .foundation-status {
   display: flex;

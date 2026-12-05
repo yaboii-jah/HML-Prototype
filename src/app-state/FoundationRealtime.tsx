@@ -57,6 +57,10 @@ export function FoundationRealtime({ session, children }: { session: WorkspaceSe
         terminate(response.status === 401 ? "/sign-in" : "/choose-role");
         return null;
       }
+      if (url.startsWith("/api/foundation/view?view=procurement&") && [403, 404].includes(response.status)) {
+        terminate("/requests");
+        return null;
+      }
       if (!response.ok) throw Error("Read unavailable");
       return response.json() as Promise<unknown>;
     };

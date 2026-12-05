@@ -1694,14 +1694,14 @@ isOneToOne: false
                   ]
                 },"quotation_intakes": {
                   Row: {
-                    "actor": NonNullable<Json>,"archive_id": string,"batch_group": boolean,"cleanup_scheduled": boolean,"descriptors": NonNullable<Json>,"dispatch_after": string,"expires_at": string,"folder_id": string | null,"id": string,"lease": string | null,"lease_until": string | null,"owner_id": string,"proposal": Json | null,"quote_id": string | null,"quote_version": number | null,"reason": string | null,"request_id": string,"state": string,"verified": boolean,"quotation_intake_current": boolean | null
+                    "actor": NonNullable<Json>,"archive_id": string,"batch_group": boolean,"cleanup_scheduled": boolean,"descriptors": NonNullable<Json>,"dispatch_after": string,"expires_at": string,"folder_id": string | null,"id": string,"lease": string | null,"lease_until": string | null,"owner_id": string,"prefilled": boolean,"proposal": Json | null,"quote_id": string | null,"quote_version": number | null,"reason": string | null,"request_id": string,"state": string,"verified": boolean,"quotation_intake_current": boolean | null
                   }
                   ComputedFields: "quotation_intake_current"
                   Insert: {
-                    "actor": NonNullable<Json>,"archive_id": string,"batch_group"?: boolean,"cleanup_scheduled"?: boolean,"descriptors": NonNullable<Json>,"dispatch_after"?: string,"expires_at"?: string,"folder_id"?: string | null,"id": string,"lease"?: string | null,"lease_until"?: string | null,"owner_id": string,"proposal"?: Json | null,"quote_id"?: string | null,"quote_version"?: number | null,"reason"?: string | null,"request_id": string,"state"?: string,"verified"?: boolean
+                    "actor": NonNullable<Json>,"archive_id": string,"batch_group"?: boolean,"cleanup_scheduled"?: boolean,"descriptors": NonNullable<Json>,"dispatch_after"?: string,"expires_at"?: string,"folder_id"?: string | null,"id": string,"lease"?: string | null,"lease_until"?: string | null,"owner_id": string,"prefilled"?: boolean,"proposal"?: Json | null,"quote_id"?: string | null,"quote_version"?: number | null,"reason"?: string | null,"request_id": string,"state"?: string,"verified"?: boolean
                   }
                   Update: {
-                    "actor"?: NonNullable<Json>,"archive_id"?: string,"batch_group"?: boolean,"cleanup_scheduled"?: boolean,"descriptors"?: NonNullable<Json>,"dispatch_after"?: string,"expires_at"?: string,"folder_id"?: string | null,"id"?: string,"lease"?: string | null,"lease_until"?: string | null,"owner_id"?: string,"proposal"?: Json | null,"quote_id"?: string | null,"quote_version"?: number | null,"reason"?: string | null,"request_id"?: string,"state"?: string,"verified"?: boolean
+                    "actor"?: NonNullable<Json>,"archive_id"?: string,"batch_group"?: boolean,"cleanup_scheduled"?: boolean,"descriptors"?: NonNullable<Json>,"dispatch_after"?: string,"expires_at"?: string,"folder_id"?: string | null,"id"?: string,"lease"?: string | null,"lease_until"?: string | null,"owner_id"?: string,"prefilled"?: boolean,"proposal"?: Json | null,"quote_id"?: string | null,"quote_version"?: number | null,"reason"?: string | null,"request_id"?: string,"state"?: string,"verified"?: boolean
                   }
                   Relationships: [
                     {
@@ -2762,6 +2762,9 @@ isOneToOne: true
 { Args: { "actor": Json,"command": Json }; Returns: Json
                            },
 "quotation_capture_before_intake":
+{ Args: { "actor": Json,"command": Json }; Returns: Json
+                           },
+"quotation_capture_before_prefill":
 { Args: { "actor": Json,"command": Json }; Returns: Json
                            },
 "quotation_capture_command":

@@ -148,8 +148,8 @@ export async function checkIssuance({ browser, second, sql, drive, login, logout
   assert.equal(await second.run("return [...document.querySelectorAll('button')].find(b=>b.textContent==='Revoke approval')?.disabled"), true);
   assert.equal(await second.run("return [...document.querySelectorAll('button')].some(b=>b.textContent==='Correct sending details')"), false);
   await logout(second); await login(second, colleague);
-  await browser.navigate(`/requests/${mrf}/quotes/${quote}`);
-  await second.navigate(`/requests/${mrf}/quotes/${quote}`);
+  await browser.navigate(`/requests/${mrf}/procurement?step=review&quote=${quote}`);
+  await second.navigate(`/requests/${mrf}/procurement?step=review&quote=${quote}`);
   console.log('Issuance live-file failure/retry, lost acknowledgement, colleague handoff, conflicts, realtime, permanent lock and corrections passed.');
   return { poId, issuanceId: p.issuance.issuance.id };
 }

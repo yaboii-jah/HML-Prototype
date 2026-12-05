@@ -246,6 +246,64 @@ export function reconcileFinancialRows(
   };
 }
 
+/** Suggest review inputs from supplier-stated values in the saved source. */
+export function prefillFinancialReview(body: QuoteBody): FinancialReview {
+  const review = emptyFinancialReview(body);
+  const taxStatus = body.taxStatus.trim().toLowerCase();
+  const priceBasis = body.priceBasis.trim().toLowerCase();
+  const hasNegation = /\b(?:not|never|without)\b/.test(priceBasis);
+  const nonVat = /\bnon[- ]?vat\b/.test(taxStatus) || /\bnon[- ]?vat\b/.test(priceBasis);
+  const inclusive = /\b(?:include[sd]?|including)\s+(?:\d+(?:\.\d+)?\s*%\s*)?vat\b|\bvat[- ](?:inclusive|included)\b|^inclusive$/.test(priceBasis);
+  const exclusive = /\b(?:exclude[sd]?|excluding)\s+(?:\d+(?:\.\d+)?\s*%\s*)?vat\b|\bvat[- ](?:exclusive|excluded)\b|^exclusive$/.test(priceBasis);
+  const statedVat = /^(?:vat|vat[- ]registered)$/.test(taxStatus);
+  const printedRates = [body.vatRate.trim(), ...Array.from(
+    priceBasis.matchAll(/\b(\d+(?:\.\d+)?)\s*%\s*vat\b/g),
+    (match) => match[1],
+  )].filter(Boolean);
+  const rates = [...new Set(printedRates
+    .filter((rate) => rate.length <= 80 && /^\d+(?:\.\d+)?$/.test(rate))
+    .map((rate) => rate.replace(/^0+(?=\d)/, "").replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "")))];
+  const validRates = printedRates.every((rate) =>
+    rate.length <= 80 && /^\d+(?:\.\d+)?$/.test(rate) && compare(decimal(rate), HUNDRED) <= 0,
+  );
+
+  if (nonVat) {
+    if (validRates && !statedVat && !inclusive && !exclusive && rates.every((rate) => rate === "0")) {
+      review.vatStatus = "NON-VAT";
+    }
+  } else if (validRates && !hasNegation && !(inclusive && exclusive) && rates.length <= 1) {
+    if (inclusive || exclusive) review.priceBasis = inclusive ? "inclusive" : "exclusive";
+    if (statedVat || (rates.length === 1 && Number(rates[0]) > 0) ||
+      (review.priceBasis && /\bvat\b/.test(priceBasis))) {
+      review.vatStatus = "VAT";
+      if (rates[0]) review.vatRate = rates[0];
+    }
+  }
+
+  review.rows.forEach((row, index) => {
+    const source = body.lines[index];
+    if (source.requestItemId) row.role = "material";
+    const discount = source.discountType.trim().toLowerCase();
+    if (!source.discountValue) return;
+    if (discount === "percentage" || discount === "percent") row.discountType = "percentage";
+    if (discount === "fixed" || discount === "fixed amount") row.discountType = "fixed";
+  });
+  review.adjustments.forEach((row, index) => {
+    const source = body.adjustments[index];
+    const kind = (source.kind || source.label).trim().toLowerCase();
+    const basis = source.basis.trim().toLowerCase();
+    const taxable = source.taxable.trim().toLowerCase();
+    if (kind === "discount") row.kind = "discount";
+    if (/^(?:shipping|delivery|freight)(?: (?:fee|charge))?$/.test(kind)) row.kind = "shipping";
+    if (/^(?:other|other charge|service charge)$/.test(kind)) row.kind = "other";
+    if (basis === "fixed" || basis === "fixed amount") row.calculation = "fixed";
+    if (basis === "percentage" || basis === "percent") row.calculation = "percentage";
+    if (taxable === "taxable" || taxable === "vatable") row.taxable = true;
+    if (/^(?:non[- ]taxable|tax[- ]exempt|vat[- ]exempt)$/.test(taxable)) row.taxable = false;
+  });
+  return review;
+}
+
 function nonnegative(value: string, label: string): Decimal {
   const result = decimal(value);
   if (compare(result) < 0)

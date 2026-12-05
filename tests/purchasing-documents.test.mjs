@@ -27,6 +27,8 @@ test("comparison XLSX preserves exact large decimal text, frozen values and dete
   await workbook.xlsx.load(Buffer.from(bytes));
   const sheet = workbook.getWorksheet("Bid comparison");
   assert.match(String(sheet.getCell("F6").value), /9007199254740993\.01/);
+  assert.equal(sheet.getCell(sheet.rowCount, 6).value,
+    `/requests/${snapshot.mrfId}/procurement?step=review&quote=${snapshot.sources[0].quoteId}`);
   sheet.eachRow((row) =>
     row.eachCell((cell) =>
       assert.equal(

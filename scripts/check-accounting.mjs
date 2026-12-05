@@ -54,7 +54,7 @@ export async function checkAccounting({ browser, second, sql, base, drive, mrf, 
     await page.call('Emulation.clearDeviceMetricsOverride');
   };
 
-  await browser.navigate(`/purchase-orders/${poId}`);
+  await browser.navigate(`/requests/${mrf}/procurement?step=po&po=${poId}`);
   await click(browser, 'Edit saved preparation');
   await field(browser, 'Payment arrangement', 'upfront', true);
   await field(browser, 'Agreement against quotation', 'differs', true);
@@ -70,6 +70,9 @@ export async function checkAccounting({ browser, second, sql, base, drive, mrf, 
   await until(async () => (await saved()).review.status === 'submitted', 'submission');
   assert.equal((await saved()).review.budget.committed, '0', 'Submission does not reserve money');
   await logout(second); await login(second, accountant);
+  await second.navigate(`/requests/${mrf}/procurement?step=po&po=${poId}`);
+  await second.wait("return document.querySelector('[data-procurement-panel=po]:not([hidden])')?.innerText.includes('Review status: submitted')");
+  assert.equal(await second.run("return [...document.querySelectorAll('button')].some(b=>['Approve PO','Hold PO','Edit saved preparation'].includes(b.textContent.trim())&&b.checkVisibility())"), false);
   await second.navigate(`/accounting/${poId}`);
   await click(second, 'Hold PO');
   const preserved = 'Wait for supplier coordination without losing this review reason';
@@ -151,8 +154,8 @@ export async function checkAccounting({ browser, second, sql, base, drive, mrf, 
   await second.wait("return document.body.textContent.includes('Committed gross')&&document.body.textContent.includes('Uncommitted scope allocation')");
   await capture(second, 'budget');
   await logout(second); await login(second, procurement);
-  await browser.navigate(`/requests/${mrf}/quotes/${quote}`);
-  await second.navigate(`/requests/${mrf}/quotes/${quote}`);
+  await browser.navigate(`/requests/${mrf}/procurement?step=review&quote=${quote}`);
+  await second.navigate(`/requests/${mrf}/procurement?step=review&quote=${quote}`);
   return { poId, archiveId: archive.archiveId, approvalId: archive.id, gross: approved.calculation.gross };
 }
 
@@ -179,5 +182,5 @@ export async function reviewApprovedPo({ second, login, logout, sql, poId, accou
     assert.equal(Number(po.review.budget.committed), 0);
   }
   await logout(second); await login(second, procurement);
-  await second.navigate(`/requests/${mrf}/quotes/${quote}`);
+  await second.navigate(`/requests/${mrf}/procurement?step=review&quote=${quote}`);
 }

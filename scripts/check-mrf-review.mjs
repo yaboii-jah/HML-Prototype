@@ -76,15 +76,21 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   await second.navigate(`/requests/${mrf}`);
   const preview = await second.run(`const response=await fetch('/api/mrf-documents/${mrf}/preview?version=${(await current(mrf)).version}');return {status:response.status,type:response.headers.get('content-type'),result:response.ok?new TextDecoder().decode((await response.arrayBuffer()).slice(0,5)):await response.text()};`);
   assert.deepEqual(preview, { status: 200, type: 'application/pdf', result: '%PDF-' });
-  await click(second, 'Preview MRF form');
-  await second.wait("return !!document.querySelector('dialog[open] .pdfViewer canvas, .mrf-general-heading [role=alert]')");
-  if (await second.run("return [...document.querySelectorAll('.mrf-general-heading dialog[open] button')].some(button=>button.textContent==='Refresh request')")) {
+  const previewCanvas = 'dialog[open] .pdfViewer canvas';
+  const previewError = '.mrf-general-heading dialog[open] [role=alert]';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await click(second, 'Preview MRF form');
+    await second.wait(`return !!document.querySelector('${previewCanvas}, ${previewError}')`);
+    if (await second.run(`return !!document.querySelector('${previewCanvas}')`)) break;
+    const stale = await second.run("return [...document.querySelectorAll('.mrf-general-heading dialog[open] button')].some(button=>button.textContent==='Refresh request')");
+    if (!stale || attempt === 2) break;
     await click(second, 'Refresh request');
     await second.wait("return !document.querySelector('.mrf-general-heading dialog[open]')");
-    await click(second, 'Preview MRF form');
-    await second.wait("return !!document.querySelector('dialog[open] .pdfViewer canvas, .mrf-general-heading [role=alert]')");
+    // The dialog closes immediately, while the refreshed snapshot may still be in flight.
+    await second.navigate(`/requests/${mrf}`);
   }
-  assert.equal(await second.run("return document.querySelector('.mrf-general-heading [role=alert]')?.textContent || null"), null);
+  assert.equal(await second.run(`return document.querySelector('${previewError}')?.textContent || null`), null);
+  assert.equal(await second.run(`return !!document.querySelector('${previewCanvas}')`), true);
   await second.click('dialog[open] .record-modal-close');
   drive.files.get(mapping.folder_id).trashed = false;
   await click(second, 'Retry approved archive');
@@ -150,14 +156,11 @@ export async function checkMrfReview({ browser, second, client, login, logout, s
   }
   assert.equal(await browser.run("return !!document.querySelector('.mrf-procurement')"), false, 'Site Personnel do not see Procurement sourcing actions');
   const sourcingLinks = [
-    [`/stock-transfers/source/${mrf}`, 'h1'],
-    [`/requests/${mrf}/quotes`, 'h1'],
-    [`/requests/${mrf}/purchasing#compare-and-award`, '#compare-and-award'],
-    [`/requests/${mrf}/purchasing#po-preparation`, '#po-preparation'],
-  ];
+    "stock", "review", "compare", "po",
+  ].map(step => [`/requests/${mrf}/procurement?step=${step}`, `[data-procurement-panel="${step}"]:not([hidden])`]);
   for (const [href, destination] of sourcingLinks) {
     await second.click(`.mrf-procurement a[href="${href}"]`);
-    await second.wait(`return location.pathname+location.hash===${JSON.stringify(href)}&&!!document.querySelector(${JSON.stringify(destination)})`);
+    await second.wait(`return location.pathname+location.search===${JSON.stringify(href)}&&!!document.querySelector(${JSON.stringify(destination)})`);
     await second.navigate(`/requests/${mrf}`);
     await second.wait("return !!document.querySelector('.mrf-supporting-gallery')");
   }

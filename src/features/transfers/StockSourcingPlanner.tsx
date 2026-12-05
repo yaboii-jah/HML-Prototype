@@ -1,5 +1,6 @@
 "use client";
 
+import { procurementHref } from "@/src/domain/purchasing/procurement";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { Field, InlineError } from "@/src/components/ui/Primitives";
@@ -91,7 +92,7 @@ export function StockSourcingPlanner({ sourcing, lifecycle, busy, uncertain, sen
 
   return <div className="stock-sourcing live-stock-sourcing" aria-busy={busy}>
     <div className="panel-heading stock-sourcing-heading"><h2>Check site stock</h2>
-      <Link className="button secondary" href={`/requests/${sourcing.requestId}/quotes`}>Supplier quotations</Link></div>
+      <Link className="button secondary" href={procurementHref(sourcing.requestId, "review")}>Supplier quotations</Link></div>
     {!sourcing.ready && <p role="status">Sourcing is paused until the approved material request archive is ready.</p>}
     {monitoring.error && <><InlineError message={monitoring.error} /><button type="button" className="button secondary" onClick={monitoring.refresh}>Retry quantities</button></>}
     <div className="stock-source-fields">

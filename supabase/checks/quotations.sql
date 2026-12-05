@@ -82,8 +82,13 @@ begin
       raise exception 'Restore fixture grant' using errcode='P9499';
     exception when sqlstate 'P9499' then null; end;
     perform public.quotation_intake_worker(intake,'verified',lease,'{}');
-    intake_proposal:=jsonb_build_object('body',body||jsonb_build_object('supplierName','Supplier on source','ref','SOURCE-INTAKE','lines',jsonb_build_array(
-      jsonb_build_object('sourceFileId',intake_files->1->>'id','sourcePage','1','requestItemId',null))),'notes','[]'::jsonb);
+    foreach k in array array['description','code','unit','quantity','unitPrice','brand','specification','conversionFactor','varianceReason','discountType','discountValue','taxLabel','taxRate','printedTotal','discrepancyNote','leadTime','notes','sourcePage'] loop
+      line:=line||jsonb_build_object(k,'');
+    end loop;
+    intake_proposal:=jsonb_build_object('body',body||jsonb_build_object('supplierName','Supplier on source','ref','SOURCE-INTAKE',
+      'priceBasis','Unit prices include 12% VAT','vatRate','12','printedTotal','112','lines',jsonb_build_array(
+      line||jsonb_build_object('id',gen_random_uuid(),'description','Cement','quantity','1','unitPrice','112',
+        'sourceFileId',intake_files->1->>'id','sourcePage','1','requestItemId',null))),'notes','[]'::jsonb);
     perform public.quotation_intake_worker(intake,'complete',lease,intake_proposal);
     part:=public.quotation_intake_command(buyer,jsonb_build_object('type','status','mrfId',mrf));
     if part->'supplier'->>'supplierName' is distinct from 'Supplier on source' or part ? 'proposal' then raise exception 'Intake exposed beyond supplier review'; end if;
@@ -102,12 +107,26 @@ begin
       begin perform public.quotation_command(buyer,intake_command); raise exception 'Stale intake created a draft'; exception when sqlstate 'P4551' then null; end;
       raise exception 'Restore fixture archive' using errcode='P9499';
     exception when sqlstate 'P9499' then null; end;
+    begin
+      update private.quotation_intakes set proposal=jsonb_set(proposal,'{body,lines,0,sourceFileId}',to_jsonb(gen_random_uuid())) where id=intake;
+      begin
+        perform public.quotation_command(buyer,intake_command);
+        raise exception 'Foreign original was accepted';
+      exception when check_violation then null; end;
+      if exists(select 1 from private.quotation_operations where id=(intake_command->>'requestId')::uuid) then
+        raise exception 'Rejected draft left a partial first save'; end if;
+      raise exception 'Restore fixture proposal' using errcode='P9499';
+    exception when sqlstate 'P9499' then null; end;
     extracted:=public.quotation_command(buyer,intake_command);
     intake_quote:=(extracted->>'quoteId')::uuid;
     if not exists(select 1 from private.mrf_downstream_references where request_id=mrf and record_id=intake_quote)
       or public.quotation_command(buyer,intake_command) is distinct from extracted
-      or extracted->'quote'->'body'->>'ref' is distinct from '' or jsonb_array_length(extracted->'quote'->'body'->'lines')<>0 then
-      raise exception 'Intake first save or receipt altered the review sequence'; end if;
+      or extracted->'quote'->'body'->>'ref' is distinct from 'SOURCE-INTAKE'
+      or extracted->'quote'->'body'->>'vatRate' is distinct from '12'
+      or extracted->'quote'->'body'->>'supplierName' is distinct from 'Reviewed Supplier'
+      or extracted->'quote'->'body'->'lines'->0->>'sourceFileId' is distinct from intake_files->1->>'id'
+      or jsonb_array_length(extracted->'quote'->'files')<>0 then
+      raise exception 'Intake first save failed to prefill the draft before originals were verified'; end if;
     for fid in select (value->>'id')::uuid from jsonb_array_elements(intake_files) loop
       select id into extraction_job from private.quotation_jobs where file_id=fid and kind='validate';
       part:=public.quotation_worker(extraction_job,'claim'); lease:=(part->>'lease')::uuid;
@@ -118,13 +137,13 @@ begin
     end loop;
     part:=private.quotation_view(intake_quote);
     if jsonb_array_length(part->'files')<>2 or part->'body'->>'supplierName' is distinct from 'Reviewed Supplier' then raise exception 'Intake originals or reviewed name lost'; end if;
-    select j.id into extraction_job from private.quotation_extraction_jobs j where j.attempt_id=intake and j.state='ready';
-    if extraction_job is null then raise exception 'Quote did not inherit the original extraction'; end if;
-    extracted:=public.quotation_extraction_command(buyer,jsonb_build_object('type','apply','quoteId',intake_quote,'version',part->>'version','fileVersion',part->>'fileVersion','proposalId',extraction_job));
-    if extracted->'proposal'->'body'->>'supplierName' is distinct from '' or extracted->'proposal'->'body'->>'ref' is distinct from 'SOURCE-INTAKE'
-      or extracted->'proposal'->'body'->'lines'->0->'requestItemId' is distinct from 'null'::jsonb then raise exception 'Returned extraction was stale or rewrote reviewed supplier fields'; end if;
+    if exists(select 1 from private.quotation_extraction_jobs j where j.attempt_id=intake)
+      or part->'body' is distinct from extracted->'quote'->'body'
+      or not exists(select 1 from private.quotation_intakes i where i.id=intake and i.prefilled and i.proposal is null) then
+      raise exception 'Original verification changed or reapplied the prefilled draft'; end if;
     extracted:=public.quotation_intake_worker(intake,'cleanup',null,'{}');
-    if jsonb_array_length(extracted->'files')<>2 or extracted->>'retryAt' is null then raise exception 'Intake cleanup or proposal expiry unavailable'; end if;
+    if jsonb_array_length(extracted->'files')<>2 or extracted->>'retryAt' is not null then
+      raise exception 'Intake cleanup retained a consumed extraction'; end if;
     raise exception 'Restore intake fixture' using errcode='P9499';
   exception when sqlstate 'P9499' then null; end;
   begin perform public.quotation_command(reader,command); raise exception 'Reader wrote quote'; exception when insufficient_privilege then null; end;

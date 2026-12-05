@@ -1,4 +1,5 @@
 "use client";
+import { procurementHref } from "@/src/domain/purchasing/procurement";
 import { requiresPMReview } from "@/src/domain/full-disbursement";
 
 import { Register } from "@/src/components/ui/Register";
@@ -451,7 +452,7 @@ function RequestMaterialList({ state, siteId, items, requestId }: { state: DemoS
     setViewingId(itemId);
     window.requestAnimationFrame(() => { if (viewDialogRef.current && !viewDialogRef.current.open) viewDialogRef.current.showModal(); });
   };
-  const offersFor = (itemId: string) => access.canOpen(`/requests/${requestId}/quotes`) && state.quotes.some(quote => quote.mrfId === requestId && quote.reviewStatus !== "draft" && quote.lines?.some(line => line.requestItemId === itemId));
+  const offersFor = (itemId: string) => access.canOpen(procurementHref(requestId, "review")) && state.quotes.some(quote => quote.mrfId === requestId && quote.reviewStatus !== "draft" && quote.lines?.some(line => line.requestItemId === itemId));
 
   return <section className="panel request-materials-panel" aria-label="Materials">
     <div className="request-materials-heading">
@@ -474,7 +475,7 @@ function RequestMaterialList({ state, siteId, items, requestId }: { state: DemoS
             <td className={`numeric ${stock <= 0 ? "negative" : ""}`}>{stock} {item.unit}</td>
             <td><div className="material-row-actions">
               <button type="button" className="text-link" aria-label={'View material ' + (index + 1)} onClick={() => openViewer(item.id)}>View</button>
-              {offersFor(item.id) && <Link className="text-link" href={`/requests/${requestId}/quotes?materialId=${encodeURIComponent(item.id)}`}>Offers</Link>}
+              {offersFor(item.id) && <Link className="text-link" href={procurementHref(requestId, "compare", { materialId: item.id })}>Offers</Link>}
             </div></td>
           </MaterialDetailsRow>;
         })}</tbody>
@@ -494,7 +495,7 @@ function RequestMaterialList({ state, siteId, items, requestId }: { state: DemoS
               <div><span>Delivery location</span><strong>{item.location || "—"}</strong></div>
               {item.remarks && <div><span>Remarks</span><strong>{item.remarks}</strong></div>}
             </div>
-            {offersFor(item.id) && <div className="request-material-match"><small>Supplier offers match this material</small><Link className="text-link" href={`/requests/${requestId}/quotes?materialId=${encodeURIComponent(item.id)}`}>View matching offers</Link></div>}
+            {offersFor(item.id) && <div className="request-material-match"><small>Supplier offers match this material</small><Link className="text-link" href={procurementHref(requestId, "compare", { materialId: item.id })}>View matching offers</Link></div>}
           </div>
         </>;
       })()}
@@ -526,7 +527,7 @@ export function RequestDetail({ id }: { id: string }) {
     {state.role==="Procurement"&&request.status==="approved"&&!request.correction&&request.archive?.status==="complete"&&<section className="panel"><h2 className="panel-title">Correct approved MRF</h2><p className="helper-note">Site Personnel will revise the same request. Once quotations or POs exist, only the supporting PDF can change.</p>{reopenOpen ? <form onSubmit={async event=>{event.preventDefault();const reason=String(new FormData(event.currentTarget).get("reason")||"");const toast=notify({tone:"progress",title:"Reopening approved MRF…",detail:request.ref});const result=await run({type:"reopenApprovedRequest",id,reason});setError(result.ok?"":result.message);update(toast,result.ok?{tone:"warning",title:result.message,detail:request.ref}:{tone:"error",title:result.message,detail:request.ref});if(result.ok)setReopenOpen(false);}}><Field label="Correction reason"><textarea name="reason" required minLength={5}/></Field><div className="button-row"><button type="button" className="button secondary" onClick={()=>setReopenOpen(false)}>Cancel</button><button className="button primary">Send back to Site Personnel</button></div></form> : <button className="button secondary" onClick={()=>setReopenOpen(true)}>Reopen for correction</button>}</section>}
     <InlineError message={error}/>
     {confirmation}
-    {!access.sitePersonnel&&procurementReady(request)&&<section className="action-bar"><div><strong>Supplier comparison</strong><p>{state.quotes.filter(q=>q.mrfId===id).length} quotations on file. The lowest price is highlighted but never selected automatically.</p></div><Link className="button primary" href={`/requests/${id}/quotes`}>Compare quotations →</Link></section>}
+    {!access.sitePersonnel&&procurementReady(request)&&<section className="action-bar"><div><strong>Supplier comparison</strong><p>{state.quotes.filter(q=>q.mrfId===id).length} quotations on file. The lowest price is highlighted but never selected automatically.</p></div><Link className="button primary" href={procurementHref(id, "compare")}>Compare quotations →</Link></section>}
 </div></>;
 }
 

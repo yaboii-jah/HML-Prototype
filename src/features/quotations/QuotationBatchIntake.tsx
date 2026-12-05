@@ -1,53 +1,46 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Field, InlineError } from "@/src/components/ui/Primitives";
-import { QUOTE_MIMES } from "@/src/domain/quotations/drafts";
-import { parseIntakeStatus, type QuotationIntakeStatus } from "@/src/domain/quotations/intake";
+import { QUOTE_FILE_LIMIT, QUOTE_GROUP_LIMIT, QUOTE_MIMES } from "@/src/domain/quotations/drafts";
+import { QUOTE_EXTRACTION_FILES } from "@/src/domain/quotations/extraction";
+import { parseIntakeStatus, type IntakeFile, type QuotationIntakeStatus } from "@/src/domain/quotations/intake";
+import { SupplierQuotationUploads, type UploadGroup } from "@/src/features/requests/SupplierQuotationUploads";
 import { fingerprint, responseJson, uploadQuotationFiles } from "./original-upload";
 import { quotationIntakeAction } from "./quotation-intake-client";
 
-type Group = { id: string; files: File[] };
+type Group = { id: string; files: File[]; submitted?: boolean };
+type IntakeGroup = UploadGroup<Pick<File, "name" | "size" | "type">>;
 const active = (status?: QuotationIntakeStatus) => status?.state === "pending" || status?.state === "running";
-const canReview = (status: QuotationIntakeStatus) => status.verified && ["ready", "failed", "unusable"].includes(status.state);
-const label = (status?: QuotationIntakeStatus) => {
-  if (!status) return "Selected in browser";
-  if (active(status)) return "Extracting";
-  if (status.state === "ready") return "Ready for supplier review";
-  if (status.state === "failed") return "Extraction failed";
-  if (status.state === "unusable") return status.reason === "multiple-offers" ? "Multiple offers in these files" : "Manual review needed";
-  if (status.state === "stale") return "MRF approval or access changed";
-  return status.files.every(file => file.uploaded) ? "Uploaded, awaiting extraction" : "Reselect matching originals to resume";
+const matchesFile = (local: File, saved: IntakeFile) =>
+  local.name === saved.name && local.size === saved.size && local.type === saved.mime;
+const groupStatus = (status?: QuotationIntakeStatus): IntakeGroup["status"] => {
+  if (active(status)) return "processing";
+  if (status?.state === "failed") return "failed";
+  if (status?.state === "ready" || status?.state === "unusable") return "review";
+  if (status?.state === "stale") return "stale";
+  if (status?.state === "open" && status.files.some(file => !file.uploaded)) return "resumable";
+  return "ready";
 };
 
-export function QuotationBatchIntake({ mrfId, editable, review, savedIds }: {
-  mrfId: string;
-  editable: boolean;
-  review: (status: QuotationIntakeStatus) => void;
-  savedIds: string[];
-}) {
-  const [groups, setGroups] = useState<Group[]>([]);
+function useQuotationIntakeQueue(mrfId: string) {
   const [statuses, setStatuses] = useState<QuotationIntakeStatus[]>([]);
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [unavailableReason, setUnavailableReason] = useState("");
   const [error, setError] = useState("");
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [progress, setProgress] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [dismissed, setDismissed] = useState<string[]>([]);
-  const running = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
+  const operation = useRef({ running: false, revision: 0 });
   useEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
     let loading = false;
     const load = async () => {
-      if (loading) return;
+      if (loading || operation.current.running) return;
+      const revision = operation.current.revision;
       loading = true;
       try {
         const query = new URLSearchParams({ mrfId, list: "1" });
         const result = await responseJson(await fetch(`/api/quotation-intake?${query}`, { cache: "no-store", signal: AbortSignal.timeout(25000) }));
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || operation.current.revision !== revision) return;
         const parsed = result.groups.map(parseIntakeStatus) as (QuotationIntakeStatus | null)[];
         if (parsed.some(status => !status?.id)) throw Error("Could not read quotation upload groups.");
         setEnabled(result.enabled === true);
@@ -55,22 +48,51 @@ export function QuotationBatchIntake({ mrfId, editable, review, savedIds }: {
         setStatuses(parsed.filter((status): status is QuotationIntakeStatus => !!status?.id));
         setError("");
       } catch (problem) {
-        if (!controller.signal.aborted) setError(problem instanceof Error ? problem.message : "Could not load quotation upload groups.");
+        if (!controller.signal.aborted && operation.current.revision === revision) {
+          setError(problem instanceof Error ? problem.message : "Could not load quotation upload groups.");
+        }
       } finally { loading = false; }
     };
     void load();
     const timer = setInterval(() => { if (document.visibilityState === "visible") void load(); }, 4000);
     return () => { controller.abort(); clearInterval(timer); };
   }, [mrfId]);
-
-  const process = async (ids: string[], cancel = false) => {
-    if (running.current || !editable) return;
+  function beginOperation() {
     const signal = lifetime.current?.signal;
-    const current = () => !signal?.aborted;
-    running.current = true;
+    if (!signal || signal.aborted || operation.current.running) return null;
+    operation.current.running = true;
+    operation.current.revision++;
+    return signal;
+  }
+  function endOperation() {
+    operation.current.running = false;
+  }
+  return { statuses, setStatuses, enabled, unavailableReason, error, beginOperation, endOperation };
+}
+
+export function QuotationBatchIntake({ mrfId, editable, review, savedIds, onManual }: {
+  mrfId: string;
+  editable: boolean;
+  review: (status: QuotationIntakeStatus) => void;
+  savedIds: string[];
+  onManual: () => void;
+}) {
+  const { statuses, setStatuses, enabled, unavailableReason, error, beginOperation, endOperation } = useQuotationIntakeQueue(mrfId);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [uploadProgress, setUploadProgress] = useState("");
+  const [extractionProgress, setExtractionProgress] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [dismissed, setDismissed] = useState<string[]>([]);
+  const process = async (ids: string[], cancel = false) => {
+    if (!editable || !enabled || !ids.length) return;
+    const signal = beginOperation();
+    if (!signal) return;
+    const current = () => !signal.aborted;
     setBusy(true);
     try {
-      const uploaded: string[] = [];
+      let extraction = Promise.resolve();
+      let extractionUncertain = false;
       const update = (id: string, status: QuotationIntakeStatus) => {
         if (!current()) return;
         setStatuses(list => status.id ? [...list.filter(item => item.id !== id), status] : list.filter(item => item.id !== id));
@@ -82,13 +104,15 @@ export function QuotationBatchIntake({ mrfId, editable, review, savedIds }: {
           if (current()) setErrors(list => ({ ...list, [id]: problem instanceof Error ? problem.message : "Retry this quotation." }));
         }
       };
-      for (const id of ids) {
-        if (!current()) return;
+      for (const [index, id] of ids.entries()) {
+        if (!current()) break;
         await attempt(id, async () => {
           let status = statuses.find(group => group.id === id);
-          const files = groups.find(group => group.id === id)?.files ?? [];
+          const localGroup = groups.find(group => group.id === id);
+          const files = localGroup?.files ?? [];
           if (cancel) {
-            if (status) await quotationIntakeAction(mrfId, { type: "cancel", intakeId: id });
+            if (status || localGroup?.submitted) await quotationIntakeAction(mrfId, { type: "cancel", intakeId: id }, signal);
+            if (!current()) return;
             setDismissed(list => [...list, id]);
             setGroups(list => list.filter(group => group.id !== id));
             return;
@@ -96,96 +120,155 @@ export function QuotationBatchIntake({ mrfId, editable, review, savedIds }: {
           if (!status || status.state === "open") {
             const local = await Promise.all(files.map(async file => ({ file, sha256: await fingerprint(file) })));
             if (!status) {
+              setGroups(list => list.map(group => group.id === id ? { ...group, submitted: true } : group));
               status = await quotationIntakeAction(mrfId, { type: "begin", batch: true, operationId: id,
-                files: local.map(({ file, sha256 }) => ({ name: file.name, mime: file.type, size: file.size, sha256 })) });
+                files: local.map(({ file, sha256 }) => ({ name: file.name, mime: file.type, size: file.size, sha256 })) }, signal);
               if (status.id !== id) throw Error("Quotation extraction is unavailable.");
               update(id, status);
             }
             if (!current()) return;
-            await uploadQuotationFiles(local, status.files.filter(file => !file.uploaded), "/api/quotation-intake/uploads", setProgress);
+            setUploadProgress(`Uploading group ${index + 1} of ${ids.length}…`);
+            await uploadQuotationFiles(local, status.files.filter(file => !file.uploaded), "/api/quotation-intake/uploads",
+              message => { if (current()) setUploadProgress(`Uploading group ${index + 1} of ${ids.length} · ${message}`); }, signal);
             if (!current()) return;
-            update(id, await quotationIntakeAction(mrfId, { type: "status", intakeId: id }));
+            update(id, await quotationIntakeAction(mrfId, { type: "status", intakeId: id }, signal));
           }
-          uploaded.push(id);
-          if (current()) setGroups(list => list.filter(group => group.id !== id));
+          if (current()) setGroups(list => list.map(group => group.id === id ? { ...group, files: [], submitted: true } : group));
+          extraction = extraction.then(async () => {
+            if (!current() || extractionUncertain) return;
+            await attempt(id, async () => {
+              setExtractionProgress(`Extracting group ${index + 1} of ${ids.length}…`);
+              const readStatus = () => quotationIntakeAction(mrfId, { type: "status", intakeId: id }, signal);
+              try {
+                let status = await quotationIntakeAction(mrfId, { type: "start", intakeId: id }, signal).catch(readStatus);
+                while (current() && active(status)) {
+                  update(id, status);
+                  await new Promise(resolve => setTimeout(resolve, 3000));
+                  if (current()) status = await readStatus().catch(readStatus);
+                }
+                update(id, status);
+                if (current() && status.state === "open") {
+                  setErrors(list => ({ ...list, [id]: "Extraction did not start. Retry this quotation." }));
+                }
+              } catch (error) {
+                extractionUncertain = true;
+                throw error;
+              } finally {
+                if (current()) setExtractionProgress("");
+              }
+            });
+          });
         });
+        if (current()) setUploadProgress("");
       }
-      for (const id of uploaded) {
-        if (!current()) return;
-        await attempt(id, async () => {
-          let status = await quotationIntakeAction(mrfId, { type: "start", intakeId: id });
-          setProgress("Extracting quotation originals…");
-          while (current() && active(status)) {
-            update(id, status);
-            await new Promise(resolve => setTimeout(resolve, 3000));
-            if (current()) status = await quotationIntakeAction(mrfId, { type: "status", intakeId: id });
-          }
-          update(id, status);
-        });
-      }
+      await extraction;
     } finally {
-      running.current = false;
+      endOperation();
       if (current()) {
         setBusy(false);
-        setProgress("");
+        setUploadProgress("");
+        setExtractionProgress("");
       }
     }
   };
 
-  const ids = Array.from(new Set([...groups.map(group => group.id), ...statuses.flatMap(status => status.id ? [status.id] : [])]))
-    .filter(id => !savedIds.includes(id) && !dismissed.includes(id));
-  const extracting = statuses.some(active);
-  const ready = ids.filter(id => {
-    const status = statuses.find(group => group.id === id);
-    const files = groups.find(group => group.id === id)?.files;
-    return !status ? !!files?.length : status.state === "open" && (!!files?.length || status.files.every(file => file.uploaded));
-  });
-  const accept = QUOTE_MIMES.join(",");
-  return (
-    <section className="panel" aria-labelledby="batch-originals">
-      <h2 id="batch-originals">Quotation originals</h2>
-      <p>{unavailableReason || "Keep each offer in its own group. Add continuation pages to the same group."}</p>
-      <InlineError message={error} />
-      {editable && enabled && <>
-        <Field label="Select separate offers">
-          <input type="file" accept={accept} multiple disabled={busy} onChange={event => {
-            const files = Array.from(event.target.files ?? []);
-            setGroups(list => [...list, ...files.map(file => ({ id: crypto.randomUUID(), files: [file] }))]);
-            event.target.value = "";
-          }} />
-        </Field>
-        <button type="button" className="button secondary" disabled={busy}
-          onClick={() => setGroups(list => [...list, { id: crypto.randomUUID(), files: [] }])}>Add offer group</button>
-      </>}
-      {ids.length > 0 && <ul>
-        {ids.map(id => {
-          const status = statuses.find(group => group.id === id);
-          const group = groups.find(group => group.id === id);
-          const name = status?.supplier?.supplierName || (status ?? group)?.files.map(file => file.name).join(", ") || "New offer group";
-          return <li key={id}>
-            <strong>{name}</strong> · {label(status)}
-            <InlineError message={errors[id] ?? ""} />
-            {editable && enabled && (!status || (status.state === "open" && status.files.some(file => !file.uploaded))) &&
-              <Field label={status ? "Reselect matching originals" : "Choose files for this offer"}>
-                <input name="offer-originals" type="file" accept={accept} multiple disabled={busy} onChange={event => {
-                  const files = Array.from(event.target.files ?? []);
-                  setGroups(list => [...list.filter(item => item.id !== id), { id, files }]);
-                }} />
-              </Field>}
-            <div className="button-row">
-              {editable && status && canReview(status) &&
-                <button type="button" className="button secondary" onClick={() => review(status)}>Review quotation</button>}
-              {editable && enabled && status?.state === "failed" &&
-                <button type="button" className="button secondary" disabled={busy || extracting} onClick={() => void process([id])}>Retry extraction</button>}
-              {editable && <button type="button" className="button secondary" disabled={busy || active(status)}
-                onClick={() => void process([id], true)}>Remove group</button>}
-            </div>
-          </li>;
-        })}
-      </ul>}
-      {progress && <p role="status">{progress}</p>}
-      {editable && enabled && <button type="button" className="button primary" disabled={busy || extracting || !ready.length}
-        onClick={() => void process(ready)}>Extract all</button>}
-    </section>
-  );
+
+  const byId = new Map(statuses.flatMap(status => status.id ? [[status.id, status] as const] : []));
+  const rows: IntakeGroup[] = [];
+  for (const id of new Set([...groups.map(group => group.id), ...byId.keys()])) {
+    if (savedIds.includes(id) || dismissed.includes(id)) continue;
+    const status = byId.get(id);
+    const group = groups.find(group => group.id === id);
+    if (!status && group?.submitted && !group.files.length) continue;
+
+    const localFiles = group?.files ?? [];
+    const missing = status?.files.filter(file => !file.uploaded) ?? [];
+    const canArrangeFiles = !status && !group?.submitted;
+    const canExtract = !status ? localFiles.length > 0
+      : (status.state === "open" && missing.every(file => localFiles.some(local => matchesFile(local, file))))
+        || (status.state === "failed" && missing.length === 0);
+    rows.push({
+      id,
+      name: status?.supplier?.supplierName,
+      files: status?.files.map(file => ({ name: file.name, size: file.size, type: file.mime })) ?? localFiles,
+      status: groupStatus(status),
+      error: errors[id] ?? (status?.state === "unusable"
+        ? status.reason === "multiple-offers" ? "This group contains multiple offers. Review the originals before entering the quotation." : "Review this quotation manually."
+        : status?.state === "stale" ? "MRF approval or access changed." : undefined),
+      canArrangeFiles,
+      canAddFiles: canArrangeFiles || (status?.state === "open" && missing.length > 0),
+      canReview: !!status?.verified && ["ready", "failed", "unusable"].includes(status.state),
+      canExtract,
+    });
+  }
+
+  function setFiles(id: string, files: File[], submitted = false) {
+    setGroups(list => list.some(group => group.id === id)
+      ? list.map(group => group.id === id ? { ...group, files } : group)
+      : [...list, { id, files, submitted }]);
+    setErrors(list => { const next = { ...list }; delete next[id]; return next; });
+  }
+
+  function addFiles(row: IntakeGroup, incoming: File[]) {
+    if (!incoming.length) return;
+    const status = byId.get(row.id);
+    const prior = groups.find(group => group.id === row.id)?.files ?? [];
+    if (status) {
+      if (incoming.some(file => !status.files.some(saved => matchesFile(file, saved)))) {
+        setErrors(list => ({ ...list, [row.id]: "Choose originals that match the files already listed in this group." }));
+        return;
+      }
+      const expected = status.files.filter(file => !file.uploaded);
+      const replaces = (file: File) => incoming.some(local =>
+        local.name === file.name && local.size === file.size && local.type === file.type);
+      const selected = [...prior.filter(file => !replaces(file)), ...incoming]
+        .filter(file => expected.some(saved => matchesFile(file, saved)));
+      setFiles(row.id, selected, true);
+      return;
+    }
+
+    const files = [...prior, ...incoming];
+    if (files.length > QUOTE_EXTRACTION_FILES || files.reduce((sum, file) => sum + file.size, 0) > QUOTE_GROUP_LIMIT
+      || files.some(file => !QUOTE_MIMES.some(mime => mime === file.type) || !file.name.trim() || file.name.length > 240
+        || file.size < 5 || file.size > QUOTE_FILE_LIMIT)) {
+      setErrors(list => ({ ...list, [row.id]: "Choose up to 12 PDF, JPEG, PNG, or WebP files, up to 20 MB each and 45 MB together." }));
+      return;
+    }
+    setFiles(row.id, files);
+  }
+
+  return <SupplierQuotationUploads
+    groups={rows}
+    locked={busy || statuses.some(active)}
+    allowUploads={editable && enabled === true}
+    allowManual={editable}
+    notice={unavailableReason}
+    error={error}
+    progress={[uploadProgress, extractionProgress].filter(Boolean).join(" · ")}
+    onAdd={() => {
+      const id = crypto.randomUUID();
+      setGroups(list => [...list, { id, files: [] }]);
+      return id;
+    }}
+    onFiles={addFiles}
+    onOrder={({ id }, ordered) => {
+      const local = groups.find(group => group.id === id);
+      if (local && !local.submitted) {
+        const files = ordered.filter((file): file is File => file instanceof File);
+        if (files.length === ordered.length) setFiles(id, files);
+      }
+    }}
+    onRemoveFile={({ id }, index) => {
+      const local = groups.find(group => group.id === id);
+      if (local && !local.submitted) setFiles(id, local.files.filter((_, position) => position !== index));
+    }}
+    onRemove={({ id }) => process([id], true)}
+    onManual={onManual}
+    onReview={({ id }) => {
+      const status = byId.get(id);
+      if (status) review(status);
+    }}
+    onRetry={({ id }) => void process([id])}
+    onExtract={() => process(rows.filter(row => row.canExtract).map(row => row.id))}
+  />;
 }

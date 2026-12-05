@@ -8,6 +8,7 @@ import {
   calculateQuotation,
   emptyFinancialReview,
   parseFinancialReview,
+  prefillFinancialReview,
   quotationHeaderIssues,
 } from "../src/domain/quotations/financial.ts";
 import {
@@ -16,6 +17,50 @@ import {
   money,
   php,
 } from "../src/domain/quotations/decimal.ts";
+
+test("financial review prefills the saved source without changing it", () => {
+  const { body } = quote();
+  body.priceBasis = "Unit prices include 12% VAT";
+  body.vatRate = "12.00";
+  body.lines[0].requestItemId = crypto.randomUUID();
+  body.lines[0].discountType = "percentage";
+  body.lines[0].discountValue = "10";
+  body.adjustments.push({
+    id: crypto.randomUUID(),
+    label: "Freight charge",
+    kind: "",
+    basis: "fixed",
+    value: "11.20",
+    taxable: "taxable",
+    sourceDetails: "",
+  });
+  const saved = structuredClone(body);
+  const review = prefillFinancialReview(body);
+  assert.equal(review.vatStatus, "VAT");
+  assert.equal(review.priceBasis, "inclusive");
+  assert.equal(review.vatRate, "12");
+  assert.equal(review.rows[0].role, "material");
+  assert.equal(review.rows[0].discountType, "percentage");
+  assert.equal(review.adjustments[0].kind, "shipping");
+  assert.equal(review.adjustments[0].calculation, "fixed");
+  assert.equal(review.adjustments[0].taxable, true);
+  assert.equal(calculateQuotation(body, review).gross, "112.00");
+  assert.deepEqual(body, saved);
+});
+
+test("financial review leaves missing and conflicting tax treatment blank", () => {
+  const { body } = quote();
+  assert.deepEqual(prefillFinancialReview(body), emptyFinancialReview(body));
+  body.priceBasis = "Unit prices include 12% VAT";
+  body.vatRate = "10";
+  assert.deepEqual(prefillFinancialReview(body), emptyFinancialReview(body));
+  body.vatRate = "";
+  body.taxStatus = "Non-VAT";
+  assert.deepEqual(prefillFinancialReview(body), emptyFinancialReview(body));
+  body.taxStatus = "";
+  body.priceBasis = "Unit prices do not include 12% VAT";
+  assert.deepEqual(prefillFinancialReview(body), emptyFinancialReview(body));
+});
 
 function quote(amounts = ["112"]) {
   const body = {
