@@ -298,7 +298,7 @@ async function checkFinalization({
   await select(browser, "Adjustment 1 calculation", "fixed");
   await select(browser, "Adjustment 1 tax treatment", "true");
   await browser.run(
-    `document.querySelector('[data-financial-adjustment="${tax.id}"]').open=true;`,
+    `const tax=document.querySelector('[data-financial-adjustment="${tax.id}"]');tax.closest('.quote-adjustments').open=true;tax.open=true;`,
   );
   await select(browser, "Adjustment 2 classification", "summary");
   await select(browser, "Adjustment 2 summary basis", "vat");
