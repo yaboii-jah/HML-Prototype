@@ -720,12 +720,14 @@ export function QuotationFinancialReview({
     JSON.stringify(review) !==
     JSON.stringify(initialFinancialReview(basis));
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+  // An action can return a saved snapshot before the workspace refresh catches up.
+  const awaitingRefresh = BigInt(quote.version) < BigInt(basis.version);
   const stale =
-    basis.contentVersion !== quote.contentVersion ||
+    awaitingRefresh || basis.contentVersion !== quote.contentVersion ||
     basis.state !== quote.state ||
     basis.fileVersion !== quote.fileVersion ||
     basis.financial?.version !== financial?.version;
-  if (stale && !dirty && !operation.conflict) {
+  if (stale && !awaitingRefresh && !dirty && !operation.conflict) {
     setBasis(quote);
     setReview(initialFinancialReview(quote));
   }
@@ -739,7 +741,8 @@ export function QuotationFinancialReview({
     readiness.push(
       "Save or discard your source changes above before confirming or finalizing.",
     );
-  if (stale)
+  if (awaitingRefresh) readiness.push("Refreshing the saved financial review.");
+  else if (stale)
     readiness.push(
       "Review the newer saved source or financial settings before continuing.",
     );
@@ -789,7 +792,7 @@ export function QuotationFinancialReview({
         <div className="live-quote-financial-fields">
         {quote.state === "draft" && view.role === "Procurement" ? (
           <>
-            {(stale || operation.conflict) && (
+            {((stale && !awaitingRefresh) || operation.conflict) && (
               <section
                 className="quotation-conflict"
                 aria-label="Financial review conflict"

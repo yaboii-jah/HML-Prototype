@@ -142,6 +142,7 @@ async function checkFinalization({
   };
   const finalize = async (page) => {
     await click(page, "Confirm saved financial review and PHP");
+    await page.wait("return document.querySelector('.live-quote-computations')?.textContent.includes('Financial review confirmed')");
     await click(page, "Finalize quotation revision");
     await click(page, "Finalize and archive revision");
     await page.wait(
