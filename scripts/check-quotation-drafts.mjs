@@ -529,7 +529,7 @@ async function checkIntake({ browser, drive, client, buyer, sql, mrf, click, byt
     assert.equal(row.body.lines.length, 2, 'Linking persists both extracted lines immediately');
     assert.equal(row.body.ref, 'Q-ORIGINAL');
     assert.equal(row.checked, false);
-    await browser.wait("return document.querySelector('select[name=reviewPriceBasis]')?.value==='inclusive' && document.querySelector('input[name=reviewVatRate]')?.value==='12'");
+    await browser.wait("return document.querySelector('input[name=reviewPriceBasis]:checked')?.value==='inclusive' && document.querySelector('input[name=reviewVatRate]')?.value==='12'");
     assert.equal(await browser.run("return [...document.querySelectorAll('[data-active-quotation-id] button')].some(button=>['Extract and fill','Fill from originals'].includes(button.textContent.trim()))"), false);
     if (width === 1440) {
       await browser.wait("return document.querySelector('.quotation-originals').textContent.includes('File processing failed')", 60000);
