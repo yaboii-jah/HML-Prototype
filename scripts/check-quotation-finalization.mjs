@@ -277,7 +277,7 @@ async function checkFinalization({
   await browser.click('dialog[open] .record-modal-close');
   await browser.wait("return !document.querySelector('dialog[open]')");
   await confirmSource(browser);
-  await click(browser, "Keep my classifications with reviewed source");
+  await browser.wait("return !document.querySelector('.quotation-conflict')");
   await select(browser, "VAT classification", "VAT");
   await select(browser, "Price basis", "inclusive");
   await browser.fill("input[name=reviewVatRate]", "12");
@@ -582,7 +582,7 @@ async function checkFinalization({
     "return !document.body.innerText.includes('Save or discard your text changes')&&document.querySelector('.project-history')?.textContent.includes('Correction to captured quotation notes')",
   );
   await confirmSource(browser);
-  await click(browser, "Keep my classifications with reviewed source");
+  await browser.wait("return !document.querySelector('.quotation-conflict')");
   await saveFinancial(browser);
   await finalize(browser);
   await browser.wait(
